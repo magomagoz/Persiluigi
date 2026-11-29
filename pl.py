@@ -366,7 +366,7 @@ def parse_xml_fattura_attiva_bytes(xml_bytes, nome_file=""):
             try:
                 qta_val = float(qta_txt.replace(",", ".")) if qta_txt else 1.0
             except Exception:
-                qta_val = 1.0'ù
+                qta_val = 1.0
             try:
                 prz_val = float(prz_txt.replace(",", ".")) if prz_txt else 0.0
             except Exception:
