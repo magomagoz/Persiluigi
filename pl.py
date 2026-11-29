@@ -78,6 +78,17 @@ def pick_excel_col(df_cols, row, nomi, default=None):
             return row.get(n)
     return default
 
+def render_titolo_intestazione(testo_titolo="Gestione Contabile Semplice", centrato=False):
+    parole = [p for p in testo_titolo.strip().split() if p]
+    span_parole = "".join(
+        f"<span class='parola-titolo'>{p.capitalize()}</span>" for p in parole
+    )
+    align_style = "text-align:center;" if centrato else ""
+    st.markdown(
+        f"<div class='titolo-app-mobile' style='{align_style}'>{span_parole}</div>",
+        unsafe_allow_html=True
+    )
+
 # --- CONFIGURAZIONE PAGINA (SIDEBAR CHIUSA) ---
 st.set_page_config(
     page_title="Easy Gest - Gestionale Ditta Individuale",
@@ -86,7 +97,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# --- CSS: NASCONDE SIDEBAR + STILE PULSANTI TUTTI IDENTICI ---
+# --- CSS: NASCONDE SIDEBAR + STILE PULSANTI TUTTI IDENTICI + MOBILE ---
 st.markdown("""
     <style>
     [data-testid="stSidebar"] {display: none !important;}
@@ -99,43 +110,19 @@ st.markdown("""
         font-weight: 600;
     }
 
+    .titolo-app-mobile {
+        font-size: 2.3rem;
+        font-weight: 800;
+        line-height: 1.15;
+        margin: 0;
+    }
+
     /* Contenitore dei pulsanti della Home: larghezza e altezza bloccate */
     [class*="st-key-tile_"] {
         width: 100% !important;
         height: 175px !important;
     }
-    
-    /* Pulsanti grandi della schermata iniziale */
-    [class*="st-key-tile_"] button {
-        height: 175px !important;
-        min-height: 175px !important;
-        max-height: 175px !important;
-        width: 100% !important;
-        box-sizing: border-box !important;
-        overflow: hidden !important;
-        border-radius: 16px !important;
-        border: none !important;
-        color: #ffffff !important;
-        display: flex !important;
-        flex-direction: column !important;
-        align-items: center !important;
-        justify-content: flex-end !important;
-        text-align: center !important;
-        padding: 12px 10px 14px 10px !important;
-        box-shadow: 0 6px 14px rgba(15, 23, 42, 0.14) !important;
-        transition: transform 0.15s ease, box-shadow 0.15s ease !important;
-    }
-    
-    [class*="st-key-tile_"] button:hover {
-        transform: translateY(-3px) !important;
-        box-shadow: 0 10px 20px rgba(15, 23, 42, 0.22) !important;
-    }
-    
-    [class*="st-key-tile_"] {
-        width: 100% !important;
-        height: 175px !important;
-    }
-    
+
     [class*="st-key-tile_"] button {
         height: 175px !important;
         min-height: 175px !important;
@@ -154,12 +141,12 @@ st.markdown("""
         box-shadow: 0 6px 14px rgba(15, 23, 42, 0.14) !important;
         transition: transform 0.15s ease, box-shadow 0.15s ease !important;
     }
-    
+
     [class*="st-key-tile_"] button:hover {
         transform: translateY(-3px) !important;
         box-shadow: 0 10px 20px rgba(15, 23, 42, 0.22) !important;
     }
-    
+
     [class*="st-key-tile_"] button [data-testid="stMarkdownContainer"],
     [class*="st-key-tile_"] button [data-testid="stMarkdownContainer"] p {
         margin: 0 !important;
@@ -187,6 +174,26 @@ st.markdown("""
         border: 1px solid #e2e8f0;
         box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
         margin-top: 12px;
+    }
+
+    @media (max-width: 768px) {
+        .titolo-app-mobile {
+            display: flex !important;
+            flex-direction: column !important;
+            align-items: flex-start !important;
+            gap: 2px !important;
+            font-size: 2.1rem !important;
+            line-height: 1.08 !important;
+            font-weight: 800 !important;
+            white-space: normal !important;
+            overflow: visible !important;
+            text-overflow: clip !important;
+        }
+
+        .titolo-app-mobile .parola-titolo {
+            display: block !important;
+            text-transform: capitalize !important;
+        }
     }
     </style>
 """, unsafe_allow_html=True)
@@ -517,7 +524,7 @@ def genera_pdf_documento(tipo_doc, doc_data, ditta_data):
     f_sans = font_fam if font_fam else "Helvetica"
     pdf.add_page()
     pdf.set_auto_page_break(auto=False)
-    
+
     x0 = 15
     y0 = 15
     w_tot = 180
@@ -967,7 +974,7 @@ if st.session_state.pagina_attiva != "home":
     with col_logo:
         mostra_logo_programma(width=110)
     with col_titolo:
-        st.title("Gestione contabile semplice")
+        render_titolo_intestazione("Gestione Contabile Semplice", centrato=False)
         st.caption(
             f"{db['ditta'].get('denominazione', '')} — {db['ditta'].get('titolare', '')} | "
             "Ditta individuale"
@@ -977,8 +984,6 @@ if st.session_state.pagina_attiva != "home":
         db_top = json.loads(json.dumps(db, default=str))
         db_top.setdefault("ditta", {})["logo_b64"] = ottieni_logo_azienda_b64(db["ditta"])
         json_str_top = json.dumps(db_top, indent=2, default=str)
-        titolare_slug = re.sub(r"[^A-Za-z0-9]+", "_", pulisci_testo(db["ditta"].get("titolare", ""))).strip("_"),
-        suffisso_titolare = f"_{titolare_slug}" if titolare_slug else "",
 
         st.download_button(
             label="💾 Salva Storico (.json)",
@@ -999,10 +1004,7 @@ if st.session_state.pagina_attiva == "home":
         with c_logo:
             mostra_logo_programma(width=95)
         with c_tit:
-            st.markdown(
-                "<h1 style='margin:0; white-space:nowrap;'>Gestione contabile semplice</h1>",
-                unsafe_allow_html=True
-            )
+            render_titolo_intestazione("Gestione Contabile Semplice", centrato=False)
             st.caption(
                 f"{db['ditta'].get('denominazione', '')} — {db['ditta'].get('titolare', '')} | "
                 "Ditta individuale"
@@ -1047,12 +1049,12 @@ if st.session_state.pagina_attiva == "home":
 
     anni_disponibili = sorted({
         str(datetime.now().year),
-        "2030","2029","2028","2027","2026", "2025", "2024", "2023", "2022", "2021",
+        "2030", "2029", "2028", "2027", "2026", "2025", "2024", "2023", "2022", "2021",
     }, reverse=True)
-    
+
     if "anno_contabilita" not in st.session_state:
         st.session_state.anno_contabilita = str(datetime.now().year)
-    
+
     _, col_anno, _ = st.columns([2.2, 1.6, 2.2])
     with col_anno:
         anno_scelto = st.selectbox(
@@ -1065,7 +1067,7 @@ if st.session_state.pagina_attiva == "home":
         st.session_state.anno_contabilita = anno_scelto
 
     st.write("")
-    
+
     with st.expander("📂 Gestione File dello Storico (.json)", expanded=False):
         st.write("Carica un file dello storico salvato in precedenza oppure esporta una copia aggiornata dell'archivio corrente.")
 
@@ -1095,8 +1097,6 @@ if st.session_state.pagina_attiva == "home":
                 mime="application/json",
                 key="btn_scarica_storico"
             )
-
-    st.markdown('</div>', unsafe_allow_html=True)
 
 # ==============================================================================
 # 1. DATI DITTA INDIVIDUALE (USA LOGO AZIENDA: logo_azienda.png)
@@ -1464,7 +1464,6 @@ elif st.session_state.pagina_attiva == "magazzino":
 # ==============================================================================
 elif st.session_state.pagina_attiva == "fatture_attive":
     st.header("🧾 Fatturazione Vendita (Attiva)")
-
 
     tab1, tab2 = st.tabs(["➕ Nuova Fattura di Vendita", "📋 Registro Fatture Emesse & Stampa PDF / XML"])
 
@@ -2379,7 +2378,6 @@ elif st.session_state.pagina_attiva == "preventivi":
                                     st.error(err)
                                 st.stop()
 
-                            # Aggiorna o inserisce i dati del preventivo nell'anagrafica Clienti
                             nome_cli_p = pulisci_testo(p.get("cliente_nome", ""))
                             piva_cli_p = re.sub(r"\s+", "", pulisci_testo(p.get("cliente_piva", ""))).upper()
                             cli_match = None
