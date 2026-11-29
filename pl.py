@@ -996,7 +996,7 @@ if st.session_state.pagina_attiva != "home":
             vai_a("home")
 
     with top_centro:
-        c_logo_sub, c_tit_sub = st.columns([1, 6], vertical_alignment="center")
+        c_logo_sub, c_tit_sub = st.columns([1, 5.4], vertical_alignment="center")
         with c_logo_sub:
             mostra_logo_programma(width=95)
         with c_tit_sub:
