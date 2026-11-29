@@ -78,8 +78,8 @@ def pick_excel_col(df_cols, row, nomi, default=None):
             return row.get(n)
     return default
 
-def render_titolo_intestazione(testo_titolo="Gestione Contabile Semplice", centrato=False):
-    parole = [p for p in testo_titolo.strip().split() if p]
+def render_titolo_intestazione(testo_titolo="Gestione contabile semplice", centrato=False):
+    parole = [p.strip() for p in testo_titolo.strip().split() if p.strip()]
     span_parole = "".join(
         f"<span class='parola-titolo'>{p.capitalize()}</span>" for p in parole
     )
@@ -176,25 +176,49 @@ st.markdown("""
         margin-top: 12px;
     }
 
-    @media (max-width: 768px) {
-        .titolo-app-mobile {
-            display: flex !important;
-            flex-direction: column !important;
-            align-items: flex-start !important;
-            gap: 2px !important;
-            font-size: 2.1rem !important;
-            line-height: 1.08 !important;
-            font-weight: 800 !important;
-            white-space: normal !important;
-            overflow: visible !important;
-            text-overflow: clip !important;
-        }
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
 
-        .titolo-app-mobile .parola-titolo {
-            display: block !important;
-            text-transform: capitalize !important;
-        }
+.titolo-app-mobile {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
+    font-size: 2.25rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    word-spacing: 0.28em;
+    line-height: 1.15;
+    margin: 0;
+}
+
+.titolo-app-mobile .parola-titolo {
+    display: inline-block;
+    margin-right: 0.35em;
+}
+
+.titolo-app-mobile .parola-titolo:last-child {
+    margin-right: 0;
+}
+
+@media (max-width: 768px) {
+    .titolo-app-mobile {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        gap: 4px !important;
+        word-spacing: normal !important;
+        font-size: 2.15rem !important;
+        line-height: 1.08 !important;
+        font-weight: 800 !important;
+        letter-spacing: -0.015em !important;
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
     }
+
+    .titolo-app-mobile .parola-titolo {
+        display: block !important;
+        margin-right: 0 !important;
+        text-transform: capitalize !important;
+    }
+}
     </style>
 """, unsafe_allow_html=True)
 
