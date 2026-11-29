@@ -366,7 +366,7 @@ def parse_xml_fattura_attiva_bytes(xml_bytes, nome_file=""):
             try:
                 qta_val = float(qta_txt.replace(",", ".")) if qta_txt else 1.0
             except Exception:
-                qta_val = 1.0
+                qta_val = 1.0'ù
             try:
                 prz_val = float(prz_txt.replace(",", ".")) if prz_txt else 0.0
             except Exception:
@@ -990,19 +990,21 @@ def genera_xml_fatturapa(doc_data, ditta_data):
 
 # --- BARRA SUPERIORE NELLE SEZIONI INTERNE ---
 if st.session_state.pagina_attiva != "home":
-    top_l, col_logo, col_titolo, top_r = st.columns([2, 1, 5, 1.5])
+    top_l, top_centro, top_r = st.columns([1.8, 5.4, 1.8], vertical_alignment="center")
     with top_l:
         if st.button("⬅️ Torna alla Home", key="btn_back_home"):
             vai_a("home")
 
-    with col_logo:
-        mostra_logo_programma(width=110)
-    with col_titolo:
-        render_titolo_intestazione("Gestione Contabile Semplice", centrato=True)
-        st.caption(
-            f"{db['ditta'].get('denominazione', '')} — {db['ditta'].get('titolare', '')} | "
-            "Ditta individuale"
-        )
+    with top_centro:
+        c_logo_sub, c_tit_sub = st.columns([1, 6], vertical_alignment="center")
+        with c_logo_sub:
+            mostra_logo_programma(width=95)
+        with c_tit_sub:
+            render_titolo_intestazione("Gestione Contabile Semplice", centrato=False)
+            st.caption(
+                f"{db['ditta'].get('denominazione', '')} — {db['ditta'].get('titolare', '')} | "
+                "Ditta individuale"
+            )
 
     with top_r:
         db_top = json.loads(json.dumps(db, default=str))
