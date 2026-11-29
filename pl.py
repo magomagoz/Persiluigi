@@ -89,6 +89,35 @@ def render_titolo_intestazione(testo_titolo="Gestione contabile semplice", centr
         unsafe_allow_html=True
     )
 
+def render_header_brand(ditta_data, logo_width=78, centrato=True):
+    logo_b64 = leggi_file_b64(LOGO_APP_CANDIDATES)
+    logo_html = (
+        f"<img src='data:image/png;base64,{logo_b64}' "
+        f"style='width:{logo_width}px; height:auto; border-radius:10px; flex-shrink:0;' />"
+        if logo_b64 else ""
+    )
+    parole = [p.strip() for p in "Gestione Contabile Semplice".split() if p.strip()]
+    span_parole = "".join(
+        f"<span class='parola-titolo'>{p.capitalize()}</span>" for p in parole
+    )
+    justify = "center" if centrato else "flex-start"
+    sottotitolo = (
+        f"{ditta_data.get('denominazione', '')} — {ditta_data.get('titolare', '')} | "
+        "Ditta individuale"
+    )
+    st.markdown(
+        f"""
+        <div class="brand-header-row" style="display:flex; align-items:center; justify-content:{justify}; gap:12px;">
+            {logo_html}
+            <div>
+                <div class="titolo-app-mobile">{span_parole}</div>
+                <div style="font-size:0.85rem; opacity:0.75; margin-top:2px;">{sottotitolo}</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
 # --- CONFIGURAZIONE PAGINA (SIDEBAR CHIUSA) ---
 st.set_page_config(
     page_title="Easy Gest - Gestionale Ditta Individuale",
@@ -990,21 +1019,13 @@ def genera_xml_fatturapa(doc_data, ditta_data):
 
 # --- BARRA SUPERIORE NELLE SEZIONI INTERNE ---
 if st.session_state.pagina_attiva != "home":
-    top_l, top_centro, top_r = st.columns([1.8, 5.4, 1.8], vertical_alignment="center")
+    top_l, top_centro, top_r = st.columns([1, 5, 1], vertical_alignment="center")
     with top_l:
         if st.button("⬅️ Torna alla Home", key="btn_back_home"):
             vai_a("home")
 
     with top_centro:
-        c_logo_sub, c_tit_sub = st.columns([1, 6], vertical_alignment="center")
-        with c_logo_sub:
-            mostra_logo_programma(width=95)
-        with c_tit_sub:
-            render_titolo_intestazione("Gestione Contabile Semplice", centrato=False)
-            st.caption(
-                f"{db['ditta'].get('denominazione', '')} — {db['ditta'].get('titolare', '')} | "
-                "Ditta individuale"
-            )
+        render_header_brand(db["ditta"], logo_width=78, centrato=False)
 
     with top_r:
         db_top = json.loads(json.dumps(db, default=str))
