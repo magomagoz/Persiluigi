@@ -986,19 +986,19 @@ def genera_xml_fatturapa(doc_data, ditta_data):
 
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
-# --- BARRA SUPERIORE NELLE SEZIONI INTERNE ---
-if st.session_state.pagina_attiva == "home":
-    _, col_centro, _ = st.columns([1.0, 5.0, 1.0], vertical_alignment="center")
-    with col_centro:
-        c_logo, c_tit = st.columns([1, 6], vertical_alignment="center")
-        with c_logo:
-            mostra_logo_programma(width=95)
-        with c_tit:
-            render_titolo_intestazione("Gestione Contabile Semplice", centrato=False)
-            st.caption(
-                f"{db['ditta'].get('denominazione', '')} — {db['ditta'].get('titolare', '')} | "
-                "Ditta individuale"
-            )
+    # --- BARRA SUPERIORE NELLE SEZIONI INTERNE ---
+    if st.session_state.pagina_attiva == "home":
+        _, col_centro, _ = st.columns([1.0, 5.0, 1.0], vertical_alignment="center")
+        with col_centro:
+            c_logo, c_tit = st.columns([1, 6], vertical_alignment="center")
+            with c_logo:
+                mostra_logo_programma(width=95)
+            with c_tit:
+                render_titolo_intestazione("Gestione Contabile Semplice", centrato=False)
+                st.caption(
+                    f"{db['ditta'].get('denominazione', '')} — {db['ditta'].get('titolare', '')} | "
+                    "Ditta individuale"
+                )
 
     with top_r:
         db_top = json.loads(json.dumps(db, default=str))
