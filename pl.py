@@ -91,7 +91,7 @@ def render_titolo_intestazione(testo_titolo="Gestione Contabile Semplice", centr
 
 # --- CONFIGURAZIONE PAGINA (SIDEBAR CHIUSA) ---
 st.set_page_config(
-    page_title="Easy Gest - Gestionale Ditta Individuale",
+    page_title="Best Gest - Gestionale Ditta Individuale",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="collapsed"
@@ -1004,7 +1004,7 @@ if st.session_state.pagina_attiva == "home":
         with c_logo:
             mostra_logo_programma(width=95)
         with c_tit:
-            render_titolo_intestazione("Gestione Contabile Semplice", centrato=False)
+            render_titolo_intestazione("Gestione   Contabile   Semplice", centrato=False)
             st.caption(
                 f"{db['ditta'].get('denominazione', '')} — {db['ditta'].get('titolare', '')} | "
                 "Ditta individuale"
