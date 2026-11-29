@@ -990,7 +990,7 @@ def genera_xml_fatturapa(doc_data, ditta_data):
 
 # --- BARRA SUPERIORE NELLE SEZIONI INTERNE ---
 if st.session_state.pagina_attiva != "home":
-    top_l, top_centro, top_r = st.columns([1.5, 6, 1.5], vertical_alignment="center")
+    top_l, top_centro, top_r = st.columns([1.8, 5.4, 1.8], vertical_alignment="center")
     with top_l:
         if st.button("⬅️ Torna alla Home", key="btn_back_home"):
             vai_a("home")
@@ -1000,7 +1000,7 @@ if st.session_state.pagina_attiva != "home":
         with c_logo_sub:
             mostra_logo_programma(width=95)
         with c_tit_sub:
-            render_titolo_intestazione("Gestione Contabile Semplice", centrato=False)
+            render_titolo_intestazione("Gestione Contabile Semplice", centrato=True)
             st.caption(
                 f"{db['ditta'].get('denominazione', '')} — {db['ditta'].get('titolare', '')} | "
                 "Ditta individuale"
