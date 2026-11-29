@@ -1000,7 +1000,7 @@ if st.session_state.pagina_attiva != "home":
         with c_logo_sub:
             mostra_logo_programma(width=95)
         with c_tit_sub:
-            render_titolo_intestazione("Gestione Contabile Semplice", centrato=True)
+            render_titolo_intestazione("Gestione Contabile Semplice", centrato=False)
             st.caption(
                 f"{db['ditta'].get('denominazione', '')} — {db['ditta'].get('titolare', '')} | "
                 "Ditta individuale"
