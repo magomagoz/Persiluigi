@@ -91,7 +91,7 @@ def render_titolo_intestazione(testo_titolo="Gestione Contabile Semplice", centr
 
 # --- CONFIGURAZIONE PAGINA (SIDEBAR CHIUSA) ---
 st.set_page_config(
-    page_title="Best Gest - Gestionale Ditta Individuale",
+    page_title="Easy Gest - Gestionale Ditta Individuale",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="collapsed"
@@ -176,47 +176,25 @@ st.markdown("""
         margin-top: 12px;
     }
 
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+    @media (max-width: 768px) {
+        .titolo-app-mobile {
+            display: flex !important;
+            flex-direction: column !important;
+            align-items: flex-start !important;
+            gap: 2px !important;
+            font-size: 2.1rem !important;
+            line-height: 1.08 !important;
+            font-weight: 800 !important;
+            white-space: normal !important;
+            overflow: visible !important;
+            text-overflow: clip !important;
+        }
 
-.titolo-app-mobile {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
-    font-size: 2.25rem;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    line-height: 1.15;
-    margin: 0;
-}
-
-.titolo-app-mobile .parola-titolo {
-    display: inline-block;
-    margin-right: 0.34em;
-}
-
-.titolo-app-mobile .parola-titolo:last-child {
-    margin-right: 0;
-}
-
-@media (max-width: 768px) {
-    .titolo-app-mobile {
-        display: flex !important;
-        flex-direction: column !important;
-        align-items: flex-start !important;
-        gap: 3px !important;
-        font-size: 2.15rem !important;
-        line-height: 1.08 !important;
-        font-weight: 800 !important;
-        letter-spacing: -0.015em !important;
-        white-space: normal !important;
-        overflow: visible !important;
-        text-overflow: clip !important;
+        .titolo-app-mobile .parola-titolo {
+            display: block !important;
+            text-transform: capitalize !important;
+        }
     }
-
-    .titolo-app-mobile .parola-titolo {
-        display: block !important;
-        margin-right: 0 !important;
-        text-transform: capitalize !important;
-    }
-}
     </style>
 """, unsafe_allow_html=True)
 
@@ -986,19 +964,21 @@ def genera_xml_fatturapa(doc_data, ditta_data):
 
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
-    # --- BARRA SUPERIORE NELLE SEZIONI INTERNE ---
-    if st.session_state.pagina_attiva == "home":
-        _, col_centro, _ = st.columns([1.0, 5.0, 1.0], vertical_alignment="center")
-        with col_centro:
-            c_logo, c_tit = st.columns([1, 6], vertical_alignment="center")
-            with c_logo:
-                mostra_logo_programma(width=95)
-            with c_tit:
-                render_titolo_intestazione("Gestione Contabile Semplice", centrato=False)
-                st.caption(
-                    f"{db['ditta'].get('denominazione', '')} — {db['ditta'].get('titolare', '')} | "
-                    "Ditta individuale"
-                )
+# --- BARRA SUPERIORE NELLE SEZIONI INTERNE ---
+if st.session_state.pagina_attiva != "home":
+    top_l, col_logo, col_titolo, top_r = st.columns([2, 1, 5, 1.5])
+    with top_l:
+        if st.button("⬅️ Torna alla Home", key="btn_back_home"):
+            vai_a("home")
+
+    with col_logo:
+        mostra_logo_programma(width=110)
+    with col_titolo:
+        render_titolo_intestazione("Gestione Contabile Semplice", centrato=False)
+        st.caption(
+            f"{db['ditta'].get('denominazione', '')} — {db['ditta'].get('titolare', '')} | "
+            "Ditta individuale"
+        )
 
     with top_r:
         db_top = json.loads(json.dumps(db, default=str))
@@ -1024,7 +1004,7 @@ if st.session_state.pagina_attiva == "home":
         with c_logo:
             mostra_logo_programma(width=95)
         with c_tit:
-            render_titolo_intestazione("Gestione   Contabile   Semplice", centrato=False)
+            render_titolo_intestazione("Gestione Contabile Semplice", centrato=False)
             st.caption(
                 f"{db['ditta'].get('denominazione', '')} — {db['ditta'].get('titolare', '')} | "
                 "Ditta individuale"
