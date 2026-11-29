@@ -998,7 +998,7 @@ if st.session_state.pagina_attiva != "home":
 # SCHERMATA INIZIALE: LOGO PROGRAMMA (logo_app.png) + PULSANTI GRANDI
 # ==============================================================================
 if st.session_state.pagina_attiva == "home":
-    _, col_centro, _ = st.columns([1.8, 3.4, 1.8], vertical_alignment="center")
+    _, col_centro, _ = st.columns([1, 5, 1], vertical_alignment="center")
     with col_centro:
         c_logo, c_tit = st.columns([1, 4], vertical_alignment="center")
         with c_logo:
