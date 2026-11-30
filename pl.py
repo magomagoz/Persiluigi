@@ -2180,9 +2180,6 @@ elif st.session_state.pagina_attiva == "scadenzario":
 elif st.session_state.pagina_attiva == "preventivi":
     st.header("📝 Gestione Preventivi & Conversione in Fattura")
 
-    elif st.session_state.pagina_attiva == "preventivi":
-    st.header("📝 Gestione Preventivi & Conversione in Fattura")
-
     if st.session_state.get("msg_conversione_prev"):
         st.info(st.session_state.msg_conversione_prev)
         st.session_state.msg_conversione_prev = ""
@@ -2499,7 +2496,6 @@ elif st.session_state.pagina_attiva == "preventivi":
                             db["fatture_attive"].append(nuova_fatt_da_prev)
                             db["preventivi"][idx]["stato"] = "Fatturato"
                             st.session_state.storico_caricato = True
-                            st.success(f"Convertito nella Fattura N. {nuovo_num_fatt} e anagrafica Clienti aggiornata!")
                             num_prev_conv = p.get("numero", "")
                             st.session_state.msg_conversione_prev = (
                                 f"ℹ️ Il preventivo numero {num_prev_conv} è stato convertito nella fattura numero {nuovo_num_fatt}."
