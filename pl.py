@@ -1742,7 +1742,7 @@ elif st.session_state.pagina_attiva == "fatture_attive":
                     c_info, c_pdf, c_xml, c_del = st.columns([3.2, 1.35, 1.25, 0.9], vertical_alignment="center")
                     c_info.write(
                         f"**Fatt. {f.get('numero', '')}** — Cliente: **{f.get('cliente_nome', '')}**\n"
-                        f"Data: `{f.get('data', '')}` | Scad.: `{f.get('scadenza', '')}`\n"
+                        f"Data: `{f.get('data', '')}` | Scad.: `{f.get('scadenza', '')}`\n\n"
                         f"Totale: **€ {float(f.get('totale', 0.0)):.2f}** | Stato: `{f.get('stato', '')}`"
                     )
                     pdf_bytes = genera_pdf_documento("Fattura", f, db["ditta"])
