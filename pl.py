@@ -179,7 +179,7 @@ st.markdown("""
     [class*="st-key-tile_"] button [data-testid="stMarkdownContainer"],
     [class*="st-key-tile_"] button [data-testid="stMarkdownContainer"] p {
         margin: 0 !important;
-        font-size: 1.55rem !important;
+        font-size: 1.45rem !important;
         font-weight: 800 !important;
         line-height: 1.3 !important;
         word-break: normal !important;
