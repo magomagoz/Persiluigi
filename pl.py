@@ -2398,10 +2398,15 @@ elif st.session_state.pagina_attiva == "preventivi":
                     st.rerun()
 
     with tab_p2:
+        if "prev_in_modifica" not in st.session_state:
+            st.session_state.prev_in_modifica = None
+        if "righe_edit_prev" not in st.session_state:
+            st.session_state.righe_edit_prev = []
+
         if db["preventivi"]:
             for idx, p in enumerate(db["preventivi"]):
                 with st.container(border=True):
-                    c_info, c_act1, c_act2, c_del = st.columns([3, 1.3, 1.4, 0.9], vertical_alignment="center")
+                    c_info, c_act1, c_act2, c_act3, c_del = st.columns([2.7, 1.15, 1.15, 1.25, 0.9], vertical_alignment="center")
                     c_info.write(f"**Offerta {p.get('numero', '')}** | Cliente: **{p.get('cliente_nome', '')}** | Data: {p.get('data', '')}")
                     c_info.write(f"Totale: **€ {float(p.get('totale', 0.0)):.2f}** | Stato: `{p.get('stato', '')}`")
 
@@ -2414,8 +2419,19 @@ elif st.session_state.pagina_attiva == "preventivi":
                         key=f"dl_prev_{idx}"
                     )
 
+                    if c_act2.button("✏️ Modifica", key=f"edit_prev_{idx}"):
+                        if st.session_state.prev_in_modifica == idx:
+                            st.session_state.prev_in_modifica = None
+                            st.session_state.righe_edit_prev = []
+                        else:
+                            st.session_state.prev_in_modifica = idx
+                            st.session_state.righe_edit_prev = [
+                                dict(r) for r in (p.get("righe") or [])
+                            ]
+                        st.rerun()
+
                     if p.get("stato") != "Fatturato":
-                        if c_act2.button("🔄 Converti", key=f"conv_{idx}"):
+                        if c_act3.button("🔄 Converti", key=f"conv_{idx}"):
                             ok1, e1 = valida_cap(p.get("cliente_cap", ""))
                             ok2, e2 = valida_cf_o_piva(p.get("cliente_piva", ""), obbligatorio=False)
                             ok3, e3 = valida_sdi(p.get("cliente_sdi", ""))
@@ -2467,6 +2483,149 @@ elif st.session_state.pagina_attiva == "preventivi":
                             db["preventivi"][idx]["stato"] = "Fatturato"
                             st.session_state.storico_caricato = True
                             st.success(f"Convertito nella Fattura N. {nuovo_num_fatt} e anagrafica Clienti aggiornata!")
+                            st.rerun()
+
+                    with c_del:
+                        pulsante_elimina_sicuro(
+                            stato_key=f"prev_{idx}_{p.get('numero', '')}",
+                            etichetta_avviso=f"Eliminare il preventivo N. {p.get('numero', '')}?",
+                            on_conferma=lambda i=idx: db["preventivi"].pop(i),
+                            key_prefix=f"del_prev_{idx}"
+                        )
+
+                    # --- FORM DI MODIFICA PREVENTIVO SELEZIONATO ---
+                    if st.session_state.prev_in_modifica == idx:
+                        st.markdown("---")
+                        st.markdown(f"#### ✏️ Modifica Offerta {p.get('numero', '')}")
+
+                        em1, em2, em3 = st.columns(3)
+                        e_num = em1.text_input("Numero Offerta", value=str(p.get("numero", "")), key=f"ed_p_num_{idx}")
+                        e_data = em2.text_input("Data Offerta (gg/mm/aaaa)", value=str(p.get("data", "")), key=f"ed_p_data_{idx}")
+                        e_scad = em3.text_input("Valido fino al (gg/mm/aaaa)", value=str(p.get("scadenza", "")), key=f"ed_p_scad_{idx}")
+
+                        ec1, ec2 = st.columns(2)
+                        e_cli = ec1.text_input("Cliente Destinatario*", value=str(p.get("cliente_nome", "")), key=f"ed_p_cli_{idx}")
+                        e_ind = ec1.text_input("Via e Civico", value=str(p.get("cliente_indirizzo", "")), key=f"ed_p_ind_{idx}")
+                        e_cap = ec1.text_input("CAP (5 cifre)", value=str(p.get("cliente_cap", "")), key=f"ed_p_cap_{idx}")
+                        e_citta = ec1.text_input("Città", value=str(p.get("cliente_citta", "")), key=f"ed_p_citta_{idx}")
+
+                        e_piva = ec2.text_input("Codice Fiscale / P.IVA", value=str(p.get("cliente_piva", "")), key=f"ed_p_piva_{idx}")
+                        e_sdi = ec2.text_input("Codice SDI", value=str(p.get("cliente_sdi", "")), key=f"ed_p_sdi_{idx}")
+                        e_pag = ec2.text_input("Regolamento", value=str(p.get("pagamento", "rimessa diretta")), key=f"ed_p_pag_{idx}")
+                        stati_opz = ["In Attesa", "Accettato", "Rifiutato", "Fatturato"]
+                        stato_curr = p.get("stato", "In Attesa")
+                        idx_stato = stati_opz.index(stato_curr) if stato_curr in stati_opz else 0
+                        e_stato = ec2.selectbox("Stato Preventivo", stati_opz, index=idx_stato, key=f"ed_p_stato_{idx}")
+
+                        st.markdown("**Voci del Preventivo**")
+                        for r_i, r_item in enumerate(st.session_state.righe_edit_prev):
+                            er1, er2, er3, er4, er5 = st.columns([3.2, 1.0, 1.4, 1.0, 0.7], vertical_alignment="bottom")
+                            desc_v = er1.text_input("Descrizione", value=str(r_item.get("descrizione", "")), key=f"ed_r_desc_{idx}_{r_i}")
+                            qta_v = er2.number_input("Q.tà", min_value=0.0, value=float(r_item.get("qta", 0.0) or 0.0), step=1.0, key=f"ed_r_qta_{idx}_{r_i}")
+                            prz_v = er3.number_input("Importo", min_value=0.0, value=float(r_item.get("prezzo", 0.0) or 0.0), step=10.0, key=f"ed_r_prz_{idx}_{r_i}")
+                            iva_opz = [10, 22, 4, 0]
+                            iva_curr = int(r_item.get("iva", 10) or 10)
+                            iva_v = er4.selectbox("IVA %", iva_opz, index=iva_opz.index(iva_curr) if iva_curr in iva_opz else 0, key=f"ed_r_iva_{idx}_{r_i}")
+                            if er5.button("✖", key=f"ed_r_del_{idx}_{r_i}", help="Rimuovi riga"):
+                                st.session_state.righe_edit_prev.pop(r_i)
+                                st.rerun()
+
+                            st.session_state.righe_edit_prev[r_i] = {
+                                "codice_mag": r_item.get("codice_mag"),
+                                "descrizione": desc_v,
+                                "qta": qta_v,
+                                "prezzo": prz_v,
+                                "iva": iva_v
+                            }
+
+                        with st.expander("➕ Aggiungi nuova voce a questo preventivo", expanded=False):
+                            na1, na2, na3, na4 = st.columns([3, 1, 1.5, 1])
+                            nd_desc = na1.text_input("Nuova descrizione voce", key=f"add_ed_desc_{idx}")
+                            nd_qta = na2.number_input("Q.tà", min_value=0.0, value=1.0, step=1.0, key=f"add_ed_qta_{idx}")
+                            nd_prz = na3.number_input("Importo", min_value=0.0, value=0.0, step=10.0, key=f"add_ed_prz_{idx}")
+                            nd_iva = na4.selectbox("IVA %", [10, 22, 4, 0], index=0, key=f"add_ed_iva_{idx}")
+                            if st.button("➕ Inserisci Voce", key=f"btn_add_ed_voce_{idx}"):
+                                if pulisci_testo(nd_desc):
+                                    st.session_state.righe_edit_prev.append({
+                                        "codice_mag": None,
+                                        "descrizione": pulisci_testo(nd_desc),
+                                        "qta": nd_qta,
+                                        "prezzo": nd_prz,
+                                        "iva": nd_iva
+                                    })
+                                    st.rerun()
+                                else:
+                                    st.warning("Inserisci una descrizione per la nuova voce.")
+
+                        imp_4_e = 0.0
+                        iva_4_e = 0.0
+                        imp_std_e = 0.0
+                        iva_std_e = 0.0
+                        aliq_std_e = int(p.get("aliq_std", 10) or 10)
+
+                        for r_calc in st.session_state.righe_edit_prev:
+                            molt_e = r_calc["qta"] if r_calc["qta"] > 0 else 1.0
+                            val_e = round(molt_e * r_calc["prezzo"], 2)
+                            if r_calc["iva"] == 4:
+                                imp_4_e += val_e
+                                iva_4_e += round(val_e * 0.04, 2)
+                            elif r_calc["iva"] > 0:
+                                aliq_std_e = r_calc["iva"]
+                                imp_std_e += val_e
+                                iva_std_e += round(val_e * (r_calc["iva"] / 100.0), 2)
+                            else:
+                                imp_std_e += val_e
+
+                        tot_e = round(imp_4_e + imp_std_e + iva_4_e + iva_std_e, 2)
+                        e_note = st.text_input("Note finali preventivo", value=str(p.get("note", "")), key=f"ed_p_note_{idx}")
+                        st.markdown(f"**Nuovo Totale Preventivo: € {tot_e:.2f}** (Imponibile: € {imp_4_e + imp_std_e:.2f} | IVA: € {iva_4_e + iva_std_e:.2f})")
+
+                        bs1, bs2 = st.columns([1.4, 1])
+                        if bs1.button("💾 Salva Modifiche Preventivo", type="primary", key=f"save_ed_prev_{idx}"):
+                            if not pulisci_testo(e_num) or not pulisci_testo(e_cli):
+                                st.error("Numero offerta e cliente destinatario sono obbligatori.")
+                                st.stop()
+
+                            ok1, e1 = valida_cap(e_cap)
+                            ok2, e2 = valida_cf_o_piva(e_piva, obbligatorio=False)
+                            ok3, e3 = valida_sdi(e_sdi)
+                            errori_ed = [m for ok, m in [(ok1, e1), (ok2, e2), (ok3, e3)] if not ok]
+                            if errori_ed:
+                                for err in errori_ed:
+                                    st.error(err)
+                                st.stop()
+
+                            db["preventivi"][idx].update({
+                                "numero": pulisci_testo(e_num),
+                                "data": pulisci_testo(e_data),
+                                "scadenza": pulisci_testo(e_scad),
+                                "rif_offerta": pulisci_testo(e_num),
+                                "cliente_nome": pulisci_testo(e_cli),
+                                "cliente_indirizzo": pulisci_testo(e_ind),
+                                "cliente_cap": pulisci_testo(e_cap),
+                                "cliente_citta": pulisci_testo(e_citta),
+                                "cliente_piva": re.sub(r"\s+", "", pulisci_testo(e_piva)).upper(),
+                                "cliente_sdi": pulisci_testo(e_sdi).upper(),
+                                "pagamento": pulisci_testo(e_pag) or "rimessa diretta",
+                                "righe": [dict(r) for r in st.session_state.righe_edit_prev],
+                                "imp_4": round(imp_4_e, 2),
+                                "iva_4": round(iva_4_e, 2),
+                                "imp_std": round(imp_std_e, 2),
+                                "aliq_std": aliq_std_e,
+                                "iva_std": round(iva_std_e, 2),
+                                "totale": tot_e,
+                                "stato": e_stato,
+                                "note": e_note
+                            })
+                            st.session_state.prev_in_modifica = None
+                            st.session_state.righe_edit_prev = []
+                            st.session_state.storico_caricato = True
+                            st.success(f"Preventivo {p.get('numero', '')} aggiornato!")
+                            st.rerun()
+
+                        if bs2.button("Annulla modifica", key=f"cancel_ed_prev_{idx}"):
+                            st.session_state.prev_in_modifica = None
+                            st.session_state.righe_edit_prev = []
                             st.rerun()
 
                     with c_del:
