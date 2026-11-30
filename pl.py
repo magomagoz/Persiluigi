@@ -2180,6 +2180,13 @@ elif st.session_state.pagina_attiva == "scadenzario":
 elif st.session_state.pagina_attiva == "preventivi":
     st.header("📝 Gestione Preventivi & Conversione in Fattura")
 
+    elif st.session_state.pagina_attiva == "preventivi":
+    st.header("📝 Gestione Preventivi & Conversione in Fattura")
+
+    if st.session_state.get("msg_conversione_prev"):
+        st.info(st.session_state.msg_conversione_prev)
+        st.session_state.msg_conversione_prev = ""
+
     with st.expander("📊 Importa Preventivi da file Excel (.xlsx / .xls)", expanded=False):
         st.caption("Colonne supportate: `numero` (o `offerta`), `data`, `validita` (o `scadenza`), `cliente_nome` (o `cliente`), `cliente_cap`, `cliente_piva` (o `cf`), `cliente_sdi`, `descrizione`, `imponibile`, `iva`, `totale`, `stato`.")
         file_xl_prev = st.file_uploader("Seleziona file Excel Preventivi", type=["xlsx", "xls"], key="xl_prev_up")
@@ -2441,7 +2448,7 @@ elif st.session_state.pagina_attiva == "preventivi":
                         st.rerun()
 
                     if p.get("stato") != "Fatturato":
-                        if c_act3.button("🔄 Converti", key=f"conv_{idx}"):
+                        if c_act3.button("🔄 Converti in fattura", key=f"conv_{idx}"):
                             ok1, e1 = valida_cap(p.get("cliente_cap", ""))
                             ok2, e2 = valida_cf_o_piva(p.get("cliente_piva", ""), obbligatorio=False)
                             ok3, e3 = valida_sdi(p.get("cliente_sdi", ""))
@@ -2493,6 +2500,10 @@ elif st.session_state.pagina_attiva == "preventivi":
                             db["preventivi"][idx]["stato"] = "Fatturato"
                             st.session_state.storico_caricato = True
                             st.success(f"Convertito nella Fattura N. {nuovo_num_fatt} e anagrafica Clienti aggiornata!")
+                            num_prev_conv = p.get("numero", "")
+                            st.session_state.msg_conversione_prev = (
+                                f"ℹ️ Il preventivo numero {num_prev_conv} è stato convertito nella fattura numero {nuovo_num_fatt}."
+                            )
                             st.rerun()
 
                     with c_del:
