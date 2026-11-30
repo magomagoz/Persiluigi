@@ -120,7 +120,7 @@ def render_header_brand(ditta_data, logo_width=78, centrato=True):
 
 # --- CONFIGURAZIONE PAGINA (SIDEBAR CHIUSA) ---
 st.set_page_config(
-    page_title="Easy Gest - Gestionale Ditta Individuale",
+    page_title="Best Gest - Gestionale Ditta Individuale",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="collapsed"
@@ -179,7 +179,7 @@ st.markdown("""
     [class*="st-key-tile_"] button [data-testid="stMarkdownContainer"],
     [class*="st-key-tile_"] button [data-testid="stMarkdownContainer"] p {
         margin: 0 !important;
-        font-size: 1.25rem !important;
+        font-size: 2.25rem !important;
         font-weight: 800 !important;
         line-height: 1.3 !important;
         word-break: normal !important;
