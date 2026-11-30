@@ -1771,12 +1771,12 @@ elif st.session_state.pagina_attiva == "fatture_attive":
                         key=f"dl_xml_fa_{idx}"
                     )
                     with c_del:
-                        univ_prev = f"{idx}_{p.get('numero', '')}_{p.get('data', '')}"
+                        univ_fa = f"{idx}_{f.get('numero', '')}_{f.get('data', '')}"
                         pulsante_elimina_sicuro(
-                            stato_key=f"prev_{univ_prev}",
-                            etichetta_avviso=f"Eliminare il preventivo N. {p.get('numero', '')}?",
-                            on_conferma=lambda i=idx: db["preventivi"].pop(i),
-                            key_prefix=f"del_prev_{univ_prev}"
+                            stato_key=f"fa_{univ_fa}",
+                            etichetta_avviso=f"Eliminare la fattura N. {f.get('numero', '')}?",
+                            on_conferma=lambda i=idx: db["fatture_attive"].pop(i),
+                            key_prefix=f"del_fa_{univ_fa}"
                         )
 
     st.divider()
@@ -2414,6 +2414,7 @@ elif st.session_state.pagina_attiva == "preventivi":
 
         if db["preventivi"]:
             for idx, p in enumerate(db["preventivi"]):
+                univ_prev = f"{idx}_{p.get('numero', '')}_{p.get('data', '')}"
                 with st.container(border=True):
                     c_info, c_act1, c_act2, c_act3, c_del = st.columns([2.7, 1.15, 1.15, 1.25, 0.9], vertical_alignment="center")
                     c_info.write(f"**Offerta {p.get('numero', '')}** | Cliente: **{p.get('cliente_nome', '')}** | Data: {p.get('data', '')}")
@@ -2496,10 +2497,10 @@ elif st.session_state.pagina_attiva == "preventivi":
 
                     with c_del:
                         pulsante_elimina_sicuro(
-                            stato_key=f"prev_{idx}_{p.get('numero', '')}",
+                            stato_key=f"prev_{univ_prev}",
                             etichetta_avviso=f"Eliminare il preventivo N. {p.get('numero', '')}?",
                             on_conferma=lambda i=idx: db["preventivi"].pop(i),
-                            key_prefix=f"del_prev_{idx}"
+                            key_prefix=f"del_prev_{univ_prev}"
                         )
 
                     # --- FORM DI MODIFICA PREVENTIVO SELEZIONATO ---
@@ -2636,11 +2637,3 @@ elif st.session_state.pagina_attiva == "preventivi":
                             st.session_state.prev_in_modifica = None
                             st.session_state.righe_edit_prev = []
                             st.rerun()
-
-                    with c_del:
-                        pulsante_elimina_sicuro(
-                            stato_key=f"prev_{idx}_{p.get('numero', '')}",
-                            etichetta_avviso=f"Eliminare il preventivo N. {p.get('numero', '')}?",
-                            on_conferma=lambda i=idx: db["preventivi"].pop(i),
-                            key_prefix=f"del_prev_{idx}"
-                        )
