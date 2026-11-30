@@ -1115,6 +1115,12 @@ if st.session_state.pagina_attiva == "home":
 
     st.write("")
 
+    if "msg_storico_caricato" not in st.session_state:
+        st.session_state.msg_storico_caricato = ""
+
+    if st.session_state.msg_storico_caricato:
+        st.success(st.session_state.msg_storico_caricato)
+
     with st.expander("📂 Gestione File dello Storico (.json)", expanded=False):
         st.write("Carica un file dello storico salvato in precedenza oppure esporta una copia aggiornata dell'archivio corrente.")
 
@@ -1127,7 +1133,9 @@ if st.session_state.pagina_attiva == "home":
                         loaded_data = json.load(uploaded_file)
                         st.session_state.db = normalizza_db(loaded_data)
                         st.session_state.storico_caricato = True
-                        st.success("Storico caricato con successo! Ora tutte le sezioni mostrano i dati salvati.")
+                        st.session_state.msg_storico_caricato = (
+                            f"✅ Storico caricato da '{uploaded_file.name}' alle {datetime.now().strftime('%H:%M:%S')}!"
+                        )
                         st.rerun()
                     except Exception as e:
                         st.error(f"Errore durante il caricamento del file: {e}")
@@ -1763,11 +1771,12 @@ elif st.session_state.pagina_attiva == "fatture_attive":
                         key=f"dl_xml_fa_{idx}"
                     )
                     with c_del:
+                        univ_prev = f"{idx}_{p.get('numero', '')}_{p.get('data', '')}"
                         pulsante_elimina_sicuro(
-                            stato_key=f"fa_{idx}_{f.get('numero', '')}",
-                            etichetta_avviso=f"Eliminare la fattura N. {f.get('numero', '')}?",
-                            on_conferma=lambda i=idx: db["fatture_attive"].pop(i),
-                            key_prefix=f"del_fa_{idx}"
+                            stato_key=f"prev_{univ_prev}",
+                            etichetta_avviso=f"Eliminare il preventivo N. {p.get('numero', '')}?",
+                            on_conferma=lambda i=idx: db["preventivi"].pop(i),
+                            key_prefix=f"del_prev_{univ_prev}"
                         )
 
     st.divider()
