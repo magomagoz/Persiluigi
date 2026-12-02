@@ -486,6 +486,10 @@ def fmt_eur(val):
         return "-"
     return f"{val:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
+def fmt_eur_offerta(val):
+    v = float(val or 0.0)
+    return f"€. {v:.2f}"
+
 FONT_REG_CANDIDATES = ["DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
 FONT_BOLD_CANDIDATES = ["DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
 
@@ -514,10 +518,25 @@ def pdf_txt(val, usa_unicode=False):
         return s
     return s.replace("€", "EUR").encode("latin-1", errors="replace").decode("latin-1")
 
-def aggiungi_o_aggiorna_magazzino(nuovo_art):
+def _inserisci_immagine_b64_pdf(pdf, img_b64, x, y, w, h):
+    if not img_b64:
+        return False
+    try:
+        raw_b64 = img_b64.split(",", 1)[1] if "," in img_b64 else img_b64
+        img_bytes = base64.b64decode(raw_b64)
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".png") as tmp_img:
+            tmp_img.write(img_bytes)
+            tmp_path = tmp_img.name
+        pdf.image(tmp_path, x=x, y=y, w=w, h=h, keep_aspect_ratio=True)
+        os.remove(tmp_path)
+        return True
+    except Exception:
+        return False
+
+def aggiungi_o_aggiorna_listino(nuovo_art):
     cod_new = str(nuovo_art.get("codice", "")).strip().lower()
     desc_new = str(nuovo_art.get("descrizione", "")).strip().lower()
-    qta_new = float(nuovo_art.get("giacenza", 0.0) or 0.0)
+    prz_new = float(nuovo_art.get("prezzo_unitario", nuovo_art.get("prezzo_vendita", 0.0)) or 0.0)
 
     for art in db["magazzino"]:
         cod_es = str(art.get("codice", "")).strip().lower()
@@ -526,25 +545,20 @@ def aggiungi_o_aggiorna_magazzino(nuovo_art):
         stessa_desc = bool(desc_new and desc_es and desc_new == desc_es)
 
         if stesso_codice or stessa_desc:
-            art["giacenza"] = round(float(art.get("giacenza", 0.0) or 0.0) + qta_new, 2)
-            if float(nuovo_art.get("costo_acquisto", 0.0) or 0.0) > 0:
-                art["costo_acquisto"] = float(nuovo_art["costo_acquisto"])
-            if float(nuovo_art.get("prezzo_vendita", 0.0) or 0.0) > 0:
-                art["prezzo_vendita"] = float(nuovo_art["prezzo_vendita"])
-            if nuovo_art.get("tipo"):
-                art["tipo"] = nuovo_art["tipo"]
+            art["prezzo_vendita"] = prz_new
+            art["prezzo_unitario"] = prz_new
+            if nuovo_art.get("descrizione"):
+                art["descrizione"] = str(nuovo_art.get("descrizione", "")).strip()
             if nuovo_art.get("iva") is not None:
                 art["iva"] = int(nuovo_art["iva"])
             return "aggiornato"
 
     voce = {
-        "codice": str(nuovo_art.get("codice", "")).strip() or f"ART-{len(db['magazzino'])+1:03d}",
+        "codice": str(nuovo_art.get("codice", "")).strip() or f"LST-{len(db['magazzino'])+1:03d}",
         "descrizione": str(nuovo_art.get("descrizione", "")).strip(),
-        "tipo": nuovo_art.get("tipo", "Prodotto Fisico (con giacenza)"),
-        "costo_acquisto": float(nuovo_art.get("costo_acquisto", 0.0) or 0.0),
-        "prezzo_vendita": float(nuovo_art.get("prezzo_vendita", 0.0) or 0.0),
-        "iva": int(nuovo_art.get("iva", 10) or 10),
-        "giacenza": round(qta_new, 2)
+        "prezzo_vendita": prz_new,
+        "prezzo_unitario": prz_new,
+        "iva": int(nuovo_art.get("iva", 10) or 10)
     }
     db["magazzino"].append(voce)
     return "inserito"
@@ -568,9 +582,199 @@ def pulsante_elimina_sicuro(stato_key, etichetta_avviso, on_conferma, key_prefix
             st.session_state.conferma_elimina = stato_key
             st.rerun()
 
-# --- FUNZIONE GENERAZIONE PDF SU SCHEMA ALLEGATO (USA LOGO AZIENDA) ---
+# --- PDF PREVENTIVO / OFFERTA (IMPOSTAZIONE TIPO LETTERA / OFFERTA ALLEGATA) ---
+def genera_pdf_preventivo_offerta(doc_data, ditta_data):
+    pdf = FPDF(orientation="P", unit="mm", format="A4")
+    font_fam, usa_uni = prepara_font_pdf(pdf)
+    f_serif = font_fam if font_fam else "Times"
+    f_sans = font_fam if font_fam else "Helvetica"
+    pdf.add_page()
+    pdf.set_auto_page_break(auto=True, margin=18)
 
+    x0 = 18
+    w_tot = 174
+    nero = (20, 20, 20)
+    grigio_scuro = (60, 60, 60)
+    grigio_linea = (180, 180, 180)
+
+    # 1. Testata: Logo a sinistra | Specializzazioni al centro | Spett. a destra
+    y_top = 14
+    logo_b64 = ottieni_logo_azienda_b64(ditta_data)
+    if logo_b64:
+        _inserisci_immagine_b64_pdf(pdf, logo_b64, x=x0, y=y_top, w=36, h=28)
+
+    spec_default = (
+        "Lavorazioni metalli\n"
+        "Serramenti e avvolgibili in pvc e alluminio\n"
+        "Zanzariere di ogni tipo\n"
+        "Grate di protezione\n"
+        "Specializzati in sostituzione di tutti i tipi di serrature"
+    )
+    spec_txt = pulisci_testo(doc_data.get("specializzazioni_testo", "")) or spec_default
+    pdf.set_font(f_serif, "", 8.5)
+    pdf.set_text_color(*grigio_scuro)
+    pdf.set_xy(x0 + 40, y_top + 1)
+    pdf.multi_cell(74, 4.2, pdf_txt(spec_txt, usa_uni), align="C")
+
+    x_spett = x0 + 116
+    w_spett = 58
+    pdf.set_text_color(*nero)
+    pdf.set_xy(x_spett, y_top + 28)
+    pdf.set_font(f_sans, "B", 9.5)
+    pdf.cell(w_spett, 4.8, pdf_txt("Spett.", usa_uni), new_x="LMARGIN", new_y="NEXT")
+
+    pdf.set_x(x_spett)
+    pdf.set_font(f_sans, "", 9.5)
+    pdf.multi_cell(w_spett, 4.6, pdf_txt(doc_data.get("cliente_nome", ""), usa_uni))
+
+    ind_cli = pulisci_testo(doc_data.get("cliente_indirizzo", ""))
+    if ind_cli:
+        pdf.set_x(x_spett)
+        pdf.multi_cell(w_spett, 4.6, pdf_txt(ind_cli, usa_uni))
+
+    citta_cap_cli = " ".join([p for p in [pulisci_testo(doc_data.get("cliente_cap", "")), pulisci_testo(doc_data.get("cliente_citta", ""))] if p])
+    if citta_cap_cli:
+        pdf.set_x(x_spett)
+        pdf.multi_cell(w_spett, 4.6, pdf_txt(citta_cap_cli, usa_uni))
+
+    tel_cli = pulisci_testo(doc_data.get("cliente_telefono", ""))
+    if tel_cli:
+        pdf.set_x(x_spett)
+        pdf.multi_cell(w_spett, 4.6, pdf_txt(tel_cli, usa_uni))
+
+    # 2. Luogo, data e Oggetto: Offerta n. ...
+    y_curr = max(pdf.get_y() + 6, 62)
+    citta_doc = pulisci_testo(doc_data.get("luogo_data_citta", "")) or re.sub(r"^\d{5}\s*[-–]?\s*", "", pulisci_testo(ditta_data.get("cap_citta", ""))).strip() or "Roma"
+    data_doc = pulisci_testo(doc_data.get("data", "")) or date.today().strftime("%d/%m/%Y")
+    num_doc = pulisci_testo(doc_data.get("numero", ""))
+
+    pdf.set_xy(x0, y_curr)
+    pdf.set_font(f_sans, "", 9.5)
+    pdf.set_text_color(*nero)
+    pdf.cell(w_tot, 5, pdf_txt(f"{citta_doc},{data_doc}", usa_uni), new_x="LMARGIN", new_y="NEXT")
+
+    ogg_txt = pulisci_testo(doc_data.get("oggetto_offerta", "")) or f"Oggetto: Offerta n. {num_doc}"
+    pdf.set_x(x0)
+    pdf.set_font(f_sans, "B", 9.5)
+    pdf.cell(w_tot, 5.5, pdf_txt(ogg_txt, usa_uni), new_x="LMARGIN", new_y="NEXT")
+
+    # 3. Frase introduttiva
+    y_curr = pdf.get_y() + 4
+    frase_intro = pulisci_testo(doc_data.get("intestazione_corpo", "")) or (
+        "A seguito della Vostra gradita richiesta, si invia la nostra migliore offerta per la fornitura e posa in opera di:"
+    )
+    pdf.set_xy(x0, y_curr)
+    pdf.set_font(f_serif, "", 9.8)
+    pdf.multi_cell(w_tot, 5, pdf_txt(frase_intro, usa_uni))
+
+    # 4. Voci di offerta con foto opzionale a sinistra, descrizione al centro e importo a destra
+    righe = doc_data.get("righe") or []
+    for r in righe:
+        y_row = pdf.get_y() + 6
+        img_r_b64 = pulisci_testo(r.get("immagine_b64", ""))
+        has_img = bool(img_r_b64)
+        x_desc = x0 + 34 if has_img else x0
+        w_desc_r = w_tot - 34 if has_img else w_tot
+
+        if has_img:
+            _inserisci_immagine_b64_pdf(pdf, img_r_b64, x=x0 + 2, y=y_row, w=28, h=20)
+
+        desc_r = pulisci_testo(r.get("descrizione", ""))
+        qta_r = float(r.get("qta", 0.0) or 0.0)
+        if qta_r > 0 and not desc_r.lower().startswith(("n.", "nr.", "n°")):
+            q_str = f"n. {int(qta_r)} " if float(qta_r).is_integer() else f"n. {qta_r:.2f} "
+            desc_r = q_str + desc_r
+
+        pdf.set_xy(x_desc, y_row)
+        pdf.set_font(f_serif, "", 9.6)
+        pdf.multi_cell(w_desc_r, 4.7, pdf_txt(desc_r, usa_uni))
+
+        y_after_desc = pdf.get_y()
+        if has_img:
+            y_after_desc = max(y_after_desc, y_row + 21)
+
+        molt_r = qta_r if qta_r > 0 else 1.0
+        prz_r = float(r.get("prezzo", 0.0) or 0.0)
+        imp_riga = round(molt_r * prz_r, 2)
+        if imp_riga > 0:
+            pdf.set_xy(x0 + w_tot - 45, y_after_desc + 2)
+            pdf.set_font(f_serif, "B", 10)
+            pdf.cell(45, 5.5, pdf_txt(fmt_eur_offerta(imp_riga), usa_uni), align="R")
+            pdf.set_y(y_after_desc + 8)
+        else:
+            pdf.set_y(y_after_desc + 2)
+
+    # 5. Nota bene e condizioni commerciali
+    y_cond = pdf.get_y() + 4
+    nota_bene = pulisci_testo(doc_data.get("nota_bene", "")) or (
+        "NOTA BENE: tutti i materiali utilizzati per le lavorazioni sono prodotti di alta qualità per rendere l'opera finita a regola d'arte."
+    )
+    pdf.set_xy(x0, y_cond)
+    pdf.set_font(f_serif, "BIU", 9.3)
+    pdf.multi_cell(w_tot, 4.8, pdf_txt(nota_bene, usa_uni))
+
+    iva_cond = pulisci_testo(doc_data.get("condizione_iva", "")) or "I prezzi sono da intendersi con IVA esclusa. Trasporto e montaggio inclusi."
+    validita_gg = int(doc_data.get("validita_giorni", 10) or 10)
+    anticipo_perc = int(doc_data.get("anticipo_perc", 40) or 40)
+    note_agg = pulisci_testo(doc_data.get("note", ""))
+
+    righe_cond = [
+        iva_cond,
+        f"La presente offerta ha validità di {validita_gg}gg a partire dalla data sottoscritta.",
+        f"Con il {anticipo_perc}% di anticipo all'accettazione della presente offerta"
+    ]
+    if note_agg:
+        righe_cond.append(note_agg)
+
+    pdf.set_font(f_serif, "", 9.3)
+    for rc in righe_cond:
+        pdf.set_x(x0)
+        pdf.multi_cell(w_tot, 4.6, pdf_txt(rc, usa_uni))
+
+    # 6. Saluti e firma per accettazione
+    y_chiusura = pdf.get_y() + 4
+    saluti_txt = pulisci_testo(doc_data.get("saluti_testo", "")) or (
+        "In attesa di un Vostro riscontro alla presente, l'occasione è gradita per porgere distinti saluti"
+    )
+    pdf.set_xy(x0, y_chiusura)
+    pdf.set_font(f_serif, "B", 9.5)
+    pdf.multi_cell(w_tot, 4.8, pdf_txt(saluti_txt, usa_uni))
+
+    y_firma = pdf.get_y() + 4
+    pdf.set_xy(x0, y_firma)
+    pdf.set_font(f_serif, "", 9.5)
+    pdf.cell(85, 5, pdf_txt("Per accettazione", usa_uni))
+
+    firma_dx = pulisci_testo(ditta_data.get("denominazione", "")) or "BLINDA 2000"
+    pdf.set_xy(x0 + 85, y_firma)
+    pdf.set_font(f_serif, "B", 9.5)
+    pdf.cell(w_tot - 85, 5, pdf_txt(firma_dx, usa_uni), align="R")
+
+    # 7. Piè di pagina discreto
+    y_foot = 276
+    pdf.set_draw_color(*grigio_linea)
+    pdf.set_line_width(0.25)
+    pdf.line(x0, y_foot, x0 + w_tot, y_foot)
+    foot_txt = " | ".join([
+        p for p in [
+            pulisci_testo(ditta_data.get("denominazione", "")),
+            pulisci_testo(ditta_data.get("indirizzo", "")),
+            pulisci_testo(ditta_data.get("cap_citta", "")),
+            pulisci_testo(ditta_data.get("telefono", ""))
+        ] if p
+    ])
+    pdf.set_xy(x0, y_foot + 1.5)
+    pdf.set_font(f_sans, "", 7.5)
+    pdf.set_text_color(*grigio_scuro)
+    pdf.cell(w_tot, 4, pdf_txt(foot_txt, usa_uni), align="C")
+
+    return bytes(pdf.output())
+
+# --- FUNZIONE GENERAZIONE PDF SU SCHEMA ALLEGATO (USA LOGO AZIENDA) ---
 def genera_pdf_documento(tipo_doc, doc_data, ditta_data):
+    if tipo_doc != "Fattura":
+        return genera_pdf_preventivo_offerta(doc_data, ditta_data)
+
     pdf = FPDF(orientation="P", unit="mm", format="A4")
     font_fam, usa_uni = prepara_font_pdf(pdf)
     f_serif = font_fam if font_fam else "Times"
@@ -667,9 +871,9 @@ def genera_pdf_documento(tipo_doc, doc_data, ditta_data):
 
     pdf.set_font(f_serif, "B", 10)
     pdf.set_xy(x0 + 1.5, y1 + 1)
-    pdf.cell(w_c1 - 3, 4.5, pdf_txt("data fattura" if tipo_doc == "Fattura" else "data preventivo", usa_uni))
+    pdf.cell(w_c1 - 3, 4.5, pdf_txt("data fattura", usa_uni))
     pdf.set_xy(x0 + w_c1, y1 + 1)
-    pdf.cell(w_c2, 4.5, pdf_txt(tipo_doc.upper(), usa_uni), align="C")
+    pdf.cell(w_c2, 4.5, pdf_txt("FATTURA", usa_uni), align="C")
     pdf.set_xy(x0 + w_c1 + w_c2 + 1.5, y1 + 1)
     pdf.cell(w_c3 - 3, 4.5, pdf_txt("RIFERIMENTO OFFERTA", usa_uni))
 
@@ -732,7 +936,7 @@ def genera_pdf_documento(tipo_doc, doc_data, ditta_data):
 
     pdf.set_font(f_serif, "B", 9.5)
     pdf.set_xy(x0 + w_qta + 1.5, y5 + 4)
-    frase_intro = doc_data.get("intestazione_corpo", "Vi rimettiamo regolare fattura per :" if tipo_doc == "Fattura" else "Vi rimettiamo nostra migliore offerta per :")
+    frase_intro = doc_data.get("intestazione_corpo", "Vi rimettiamo regolare fattura per :")
     pdf.cell(w_desc - 3, 5, pdf_txt(frase_intro, usa_uni))
 
     curr_y = y5 + 16
@@ -778,7 +982,7 @@ def genera_pdf_documento(tipo_doc, doc_data, ditta_data):
     pdf.set_xy(x0 + w_t1 + 1.5, y7 + 0.5)
     pdf.cell(w_t2 - 3, 4.5, pdf_txt("IVA", usa_uni), align="L")
     pdf.set_xy(x0 + w_t1 + w_t2, y7 + 0.5)
-    pdf.cell(w_t3, 4.5, pdf_txt("totale fattura" if tipo_doc == "Fattura" else "totale preventivo", usa_uni), align="C")
+    pdf.cell(w_t3, 4.5, pdf_txt("totale fattura", usa_uni), align="C")
 
     y8 = y7 + h_tot_hdr
     pdf.rect(x0, y8, w_t1, h_tot_body)
@@ -1073,7 +1277,7 @@ if st.session_state.pagina_attiva == "home":
         if st.button("🏭\n\nAnagrafica Fornitori", key="tile_3"):
             vai_a("fornitori")
     with riga1[3]:
-        if st.button("📦\n\nMagazzino", key="tile_4"):
+        if st.button("💲\n\nListino Prezzi", key="tile_4"):
             vai_a("magazzino")
 
     st.write("")
@@ -1403,20 +1607,20 @@ elif st.session_state.pagina_attiva == "fornitori":
                     )
 
 # ==============================================================================
-# 4. MAGAZZINO
+# 4. LISTINO PREZZI (PREZZI UNITARI PER PREVENTIVI E DOCUMENTI)
 # ==============================================================================
 elif st.session_state.pagina_attiva == "magazzino":
-    st.header("📦 Gestione Magazzino")
+    st.header("💲 Listino Prezzi")
+    st.info("Qui gestisci solo i **prezzi unitari**: quando compili un preventivo, potrai selezionare la voce in linea e moltiplicarla per la quantità scelta.")
 
-    with st.expander("📊 Importa Magazzino da file Excel (.xlsx / .xls)", expanded=False):
+    with st.expander("📊 Importa Listino da file Excel (.xlsx / .xls)", expanded=False):
         st.caption(
-            "Colonne supportate (anche con nomi simili): `codice`, `descrizione`, `tipo`, "
-            "`costo_acquisto`, `prezzo_vendita`, `iva`, `giacenza` (o `quantita`). "
-            "Se un articolo è già presente, le quantità vengono sommate."
+            "Colonne supportate: `codice`, `descrizione`, `prezzo_unitario` (o `prezzo_vendita`/`prezzo`), `iva`. "
+            "Se codice o descrizione esistono già, il prezzo unitario viene aggiornato."
         )
-        file_excel = st.file_uploader("Seleziona file Excel", type=["xlsx", "xls"], key="excel_magazzino_up")
+        file_excel = st.file_uploader("Seleziona file Excel Listino", type=["xlsx", "xls"], key="excel_magazzino_up")
 
-        if file_excel is not None and st.button("📥 Importa e Aggiorna Magazzino", key="btn_import_excel_mag", type="primary"):
+        if file_excel is not None and st.button("📥 Importa e Aggiorna Listino", key="btn_import_excel_mag", type="primary"):
             try:
                 df_xl = pd.read_excel(file_excel)
                 df_xl.columns = [str(c).strip().lower().replace(" ", "_") for c in df_xl.columns]
@@ -1429,25 +1633,19 @@ elif st.session_state.pagina_attiva == "magazzino":
 
                 inseriti, aggiornati = 0, 0
                 for _, row in df_xl.iterrows():
-                    desc_val = str(pick_col(row, ["descrizione", "articolo", "nome", "prodotto"], "") or "").strip()
+                    desc_val = str(pick_col(row, ["descrizione", "articolo", "voce", "nome", "prodotto"], "") or "").strip()
                     if not desc_val:
                         continue
 
                     cod_val = str(pick_col(row, ["codice", "cod", "sku", "id"], "") or "").strip()
-                    tipo_val = str(pick_col(row, ["tipo", "tipologia"], "Prodotto Fisico (con giacenza)") or "Prodotto Fisico (con giacenza)").strip()
-                    costo_val = float(pd.to_numeric(pick_col(row, ["costo_acquisto", "costo", "prezzo_acquisto"], 0.0), errors="coerce") or 0.0)
-                    vendita_val = float(pd.to_numeric(pick_col(row, ["prezzo_vendita", "prezzo", "listino"], 0.0), errors="coerce") or 0.0)
+                    prz_val = float(pd.to_numeric(pick_col(row, ["prezzo_unitario", "prezzo_vendita", "prezzo", "listino", "importo"], 0.0), errors="coerce") or 0.0)
                     iva_val = int(float(pd.to_numeric(pick_col(row, ["iva", "aliquota_iva"], 10), errors="coerce") or 10))
-                    qta_val = float(pd.to_numeric(pick_col(row, ["giacenza", "quantita", "quantità", "qta", "qty"], 0.0), errors="coerce") or 0.0)
 
-                    esito = aggiungi_o_aggiorna_magazzino({
+                    esito = aggiungi_o_aggiorna_listino({
                         "codice": cod_val,
                         "descrizione": desc_val,
-                        "tipo": tipo_val,
-                        "costo_acquisto": costo_val,
-                        "prezzo_vendita": vendita_val,
-                        "iva": iva_val,
-                        "giacenza": qta_val
+                        "prezzo_unitario": prz_val,
+                        "iva": iva_val
                     })
                     if esito == "aggiornato":
                         aggiornati += 1
@@ -1455,61 +1653,50 @@ elif st.session_state.pagina_attiva == "magazzino":
                         inseriti += 1
 
                 st.session_state.storico_caricato = True
-                st.success(f"Importazione completata: {inseriti} nuovi articoli inseriti, {aggiornati} già presenti aggiornati con somma quantità.")
+                st.success(f"Listino aggiornato: {inseriti} nuove voci inserite, {aggiornati} aggiornate.")
                 st.rerun()
             except Exception as e:
                 st.error(f"Errore durante la lettura del file Excel: {e}")
 
-    with st.expander("➕ Aggiungi Articolo / Prestazione", expanded=False):
+    with st.expander("➕ Aggiungi Voce al Listino Prezzi", expanded=False):
         with st.form("form_magazzino", clear_on_submit=True):
-            c1, c2, c3 = st.columns(3)
-            codice = c1.text_input("Codice Articolo", value=f"ART-{len(db['magazzino'])+1:03d}")
-            descrizione = c2.text_input("Descrizione Articolo / Intervento*")
-            tipo = c3.selectbox("Tipologia", ["Prodotto Fisico (con giacenza)", "Intervento / Prestazione"])
+            c1, c2, c3, c4 = st.columns([1.2, 3.2, 1.4, 1.0])
+            codice = c1.text_input("Codice", value=f"LST-{len(db['magazzino'])+1:03d}")
+            descrizione = c2.text_input("Descrizione Voce / Lavorazione / Articolo*")
+            prezzo_unitario = c3.number_input("Prezzo Unitario (€)", min_value=0.0, value=0.0, step=10.0)
+            iva_default = c4.selectbox("IVA %", [10, 22, 4, 0], index=0)
 
-            c4, c5, c6 = st.columns(3)
-            prezzo_acquisto = c4.number_input("Costo Acquisto Unitario (EUR)", min_value=0.0, step=1.0)
-            prezzo_vendita = c5.number_input("Prezzo Vendita Unitario (EUR)", min_value=0.0, step=1.0)
-            iva_default = c6.selectbox("Aliquota IVA (%)", [10, 22, 4, 0], index=0)
-
-            giacenza = st.number_input("Giacenza Iniziale (unità)", min_value=0.0, value=0.0, step=1.0)
-
-            if st.form_submit_button("Salva in Magazzino"):
-                if descrizione:
-                    esito = aggiungi_o_aggiorna_magazzino({
+            if st.form_submit_button("Salva nel Listino", type="primary"):
+                if pulisci_testo(descrizione):
+                    esito = aggiungi_o_aggiorna_listino({
                         "codice": codice,
                         "descrizione": descrizione,
-                        "tipo": tipo,
-                        "costo_acquisto": prezzo_acquisto,
-                        "prezzo_vendita": prezzo_vendita,
-                        "iva": iva_default,
-                        "giacenza": giacenza
+                        "prezzo_unitario": prezzo_unitario,
+                        "iva": iva_default
                     })
                     st.session_state.storico_caricato = True
                     if esito == "aggiornato":
-                        st.success(f"Articolo già presente: quantità sommata a '{descrizione}'!")
+                        st.success(f"Voce già presente: prezzo unitario aggiornato per '{descrizione}'!")
                     else:
-                        st.success(f"Articolo '{descrizione}' salvato!")
+                        st.success(f"Voce '{descrizione}' aggiunta al listino!")
                     st.rerun()
                 else:
                     st.warning("Inserisci una descrizione.")
 
     if db["magazzino"]:
-        st.subheader("Elenco Articoli")
+        st.subheader("Voci del Listino Prezzi")
         for idx, art in enumerate(db["magazzino"]):
-            val_giac = float(art.get("costo_acquisto", 0.0)) * float(art.get("giacenza", 0.0))
+            prz_u = float(art.get("prezzo_unitario", art.get("prezzo_vendita", 0.0)) or 0.0)
             with st.container(border=True):
                 col_info, col_del = st.columns([5, 1], vertical_alignment="center")
                 col_info.write(
-                    f"**`{art.get('codice', '')}` — {art.get('descrizione', '')}** ({art.get('tipo', '')})\n"
-                    f"Acquisto: **€ {float(art.get('costo_acquisto', 0.0)):.2f}** | "
-                    f"Vendita: **€ {float(art.get('prezzo_vendita', 0.0)):.2f}** | "
-                    f"IVA: `{art.get('iva', 10)}%` | Giacenza: **{art.get('giacenza', 0)}** | Valore: **€ {val_giac:.2f}**"
+                    f"**`{art.get('codice', '')}` — {art.get('descrizione', '')}**\n"
+                    f"Prezzo unitario: **€ {prz_u:.2f}** | IVA: `{art.get('iva', 10)}%`"
                 )
                 with col_del:
                     pulsante_elimina_sicuro(
                         stato_key=f"mag_{idx}_{art.get('codice', '')}",
-                        etichetta_avviso=f"Eliminare l'articolo '{art.get('descrizione', '')}'?",
+                        etichetta_avviso=f"Eliminare '{art.get('descrizione', '')}' dal listino?",
                         on_conferma=lambda i=idx: db["magazzino"].pop(i),
                         key_prefix=f"del_mag_{idx}"
                     )
@@ -1588,13 +1775,13 @@ elif st.session_state.pagina_attiva == "fatture_attive":
             c_art, c_qta, c_prz, c_iva = st.columns([3, 1, 1.5, 1])
 
             opzioni_mag = ["Inserimento Libero"] + [f"{m['codice']} - {m['descrizione']}" for m in db["magazzino"]]
-            scelta_mag = c_art.selectbox("Articolo da Magazzino o Testo Libero", opzioni_mag)
+            scelta_mag = c_art.selectbox("Voce da Listino Prezzi o Testo Libero", opzioni_mag)
 
             if scelta_mag != "Inserimento Libero":
                 art_obj = next(m for m in db["magazzino"] if f"{m['codice']} - {m['descrizione']}" == scelta_mag)
                 desc_riga = st.text_input("Testo riga descrizione", value=art_obj["descrizione"])
-                prz_default = float(art_obj["prezzo_vendita"])
-                iva_default = int(art_obj["iva"])
+                prz_default = float(art_obj.get("prezzo_unitario", art_obj.get("prezzo_vendita", 0.0)) or 0.0)
+                iva_default = int(art_obj.get("iva", 10) or 10)
             else:
                 desc_riga = st.text_input("Testo riga descrizione (es. sostituzione cerniere del cancello civ 66)")
                 prz_default = 0.0
@@ -1655,7 +1842,7 @@ elif st.session_state.pagina_attiva == "fatture_attive":
                 note_fatt = col_p1.text_input("Dicitura finale nel corpo fattura", value="saldo")
                 stato_pag = col_p2.selectbox("Stato Pagamento", ["Da Incassare", "Incassata"])
 
-                if st.button("💾 Registra Fattura e Scarica Magazzino", type="primary"):
+                if st.button("💾 Registra Fattura", type="primary"):
                     if not pulisci_testo(num_fatt):
                         st.error("Inserisci il Numero Fattura.")
                         st.stop()
@@ -1729,12 +1916,6 @@ elif st.session_state.pagina_attiva == "fatture_attive":
                         "note": note_fatt
                     }
                     db["fatture_attive"].append(nuova_fatt)
-
-                    for r in st.session_state.righe_fattura_attiva:
-                        if r["codice_mag"] and r["qta"] > 0:
-                            for m in db["magazzino"]:
-                                if m["codice"] == r["codice_mag"] and "Fisico" in m["tipo"]:
-                                    m["giacenza"] = max(0.0, m["giacenza"] - r["qta"])
 
                     st.session_state.storico_caricato = True
                     st.session_state.righe_fattura_attiva = []
@@ -2054,11 +2235,6 @@ elif st.session_state.pagina_attiva == "fatture_passive":
                 iva = c5.number_input("IVA (EUR)", min_value=0.0, step=2.0)
                 stato = c6.selectbox("Stato Pagamento", ["Da Pagare", "Pagata"])
 
-                st.markdown("**Carico Magazzino (Opzionale)**")
-                cm1, cm2 = st.columns(2)
-                art_carico = cm1.selectbox("Aggiorna giacenza articolo", ["Nessuno"] + [f"{m['codice']} - {m['descrizione']}" for m in db["magazzino"]])
-                qta_carico = cm2.number_input("Quantità acquistata", min_value=0.0, value=0.0, step=1.0)
-
                 if st.form_submit_button("💾 Registra Fattura Passiva"):
                     if num_doc and descrizione:
                         totale = round(imponibile + iva, 2)
@@ -2073,11 +2249,6 @@ elif st.session_state.pagina_attiva == "fatture_passive":
                             "totale": totale,
                             "stato": stato
                         })
-                        if art_carico != "Nessuno" and qta_carico > 0:
-                            cod_m = art_carico.split(" - ")[0]
-                            for m in db["magazzino"]:
-                                if m["codice"] == cod_m:
-                                    m["giacenza"] += qta_carico
                         st.session_state.storico_caricato = True
                         st.success("Fattura passiva registrata!")
                         st.rerun()
@@ -2175,7 +2346,7 @@ elif st.session_state.pagina_attiva == "scadenzario":
                                 st.rerun()
 
 # ==============================================================================
-# 8. PREVENTIVI
+# 8. PREVENTIVI (FORM & PDF IN STILE LETTERA / OFFERTA + LISTINO IN LINEA)
 # ==============================================================================
 elif st.session_state.pagina_attiva == "preventivi":
     st.header("📝 Gestione Preventivi & Conversione in Fattura")
@@ -2183,6 +2354,24 @@ elif st.session_state.pagina_attiva == "preventivi":
     if st.session_state.get("msg_conversione_prev"):
         st.info(st.session_state.msg_conversione_prev)
         st.session_state.msg_conversione_prev = ""
+
+    SPEC_OFFERTA_DEFAULT = (
+        "Lavorazioni metalli\n"
+        "Serramenti e avvolgibili in pvc e alluminio\n"
+        "Zanzariere di ogni tipo\n"
+        "Grate di protezione\n"
+        "Specializzati in sostituzione di tutti i tipi di serrature"
+    )
+    INTRO_OFFERTA_DEFAULT = (
+        "A seguito della Vostra gradita richiesta, si invia la nostra migliore offerta per la fornitura e posa in opera di:"
+    )
+    NOTA_BENE_DEFAULT = (
+        "NOTA BENE: tutti i materiali utilizzati per le lavorazioni sono prodotti di alta qualità per rendere l'opera finita a regola d'arte."
+    )
+    COND_IVA_DEFAULT = "I prezzi sono da intendersi con IVA esclusa. Trasporto e montaggio inclusi."
+    SALUTI_OFFERTA_DEFAULT = (
+        "In attesa di un Vostro riscontro alla presente, l'occasione è gradita per porgere distinti saluti"
+    )
 
     with st.expander("📊 Importa Preventivi da file Excel (.xlsx / .xls)", expanded=False):
         st.caption("Colonne supportate: `numero` (o `offerta`), `data`, `validita` (o `scadenza`), `cliente_nome` (o `cliente`), `cliente_cap`, `cliente_piva` (o `cf`), `cliente_sdi`, `descrizione`, `imponibile`, `iva`, `totale`, `stato`.")
@@ -2229,15 +2418,19 @@ elif st.session_state.pagina_attiva == "preventivi":
                         "data": data_r,
                         "scadenza": scad_r,
                         "rif_offerta": num_r,
+                        "oggetto_offerta": f"Oggetto: Offerta n. {num_r}",
+                        "luogo_data_citta": "Roma",
+                        "specializzazioni_testo": SPEC_OFFERTA_DEFAULT,
                         "cliente_nome": cli_r,
                         "cliente_indirizzo": pulisci_testo(pick_excel_col(df_pr.columns, row, ["cliente_indirizzo", "indirizzo"], "")),
                         "cliente_cap": cap_r,
                         "cliente_citta": pulisci_testo(pick_excel_col(df_pr.columns, row, ["cliente_citta", "citta"], "")),
+                        "cliente_telefono": pulisci_testo(pick_excel_col(df_pr.columns, row, ["cliente_telefono", "telefono", "cellulare"], "")),
                         "cliente_piva": cf_r.upper(),
                         "cliente_sdi": sdi_r,
                         "pagamento": pulisci_testo(pick_excel_col(df_pr.columns, row, ["pagamento", "regolamento"], "rimessa diretta")) or "rimessa diretta",
-                        "intestazione_corpo": "Vi rimettiamo nostra migliore offerta per :",
-                        "righe": [{"codice_mag": None, "descrizione": desc_r, "qta": 1.0, "prezzo": imp_r if imp_r > 0 else tot_r, "iva": 10}],
+                        "intestazione_corpo": INTRO_OFFERTA_DEFAULT,
+                        "righe": [{"codice_mag": None, "descrizione": desc_r, "qta": 1.0, "prezzo": imp_r if imp_r > 0 else tot_r, "iva": 10, "immagine_b64": ""}],
                         "imp_4": 0.0,
                         "iva_4": 0.0,
                         "imp_std": imp_r,
@@ -2247,6 +2440,11 @@ elif st.session_state.pagina_attiva == "preventivi":
                         "rit_imp": 0.0,
                         "totale": round(tot_r, 2),
                         "stato": stato_r,
+                        "nota_bene": NOTA_BENE_DEFAULT,
+                        "condizione_iva": COND_IVA_DEFAULT,
+                        "validita_giorni": 10,
+                        "anticipo_perc": 40,
+                        "saluti_testo": SALUTI_OFFERTA_DEFAULT,
                         "note": ""
                     })
                     imp_ok += 1
@@ -2269,19 +2467,23 @@ elif st.session_state.pagina_attiva == "preventivi":
 
         nuovo_cliente_prev = st.toggle("🆕 Nuovo cliente (non ancora censito)", value=False, key="toggle_nuovo_cli_prev")
 
-        c1, c2, c3 = st.columns(3)
-        num_prev = c1.text_input("Numero Offerta / Preventivo", value=f"{len(db['preventivi'])+1}/{str(datetime.now().year)[-2:]}")
-        data_prev = c2.date_input("Data Offerta", value=date.today())
-        validita_prev = c3.date_input("Valido fino al", value=date.today() + timedelta(days=15))
+        c1, c2, c3, c4 = st.columns(4)
+        num_prev = c1.text_input("Numero Offerta", value=f"203/{str(datetime.now().year)[-2:]}" if len(db["preventivi"]) == 0 else f"{len(db['preventivi'])+1}/{str(datetime.now().year)[-2:]}")
+        citta_prev = c2.text_input("Città data offerta", value="Roma")
+        data_prev = c3.date_input("Data Offerta", value=date.today())
+        validita_prev = c4.date_input("Valido fino al", value=date.today() + timedelta(days=10))
+
+        oggetto_prev = st.text_input("Oggetto offerta", value=f"Oggetto: Offerta n. {num_prev}")
 
         salva_in_anagrafica = False
         cliente_dati = None
 
         if nuovo_cliente_prev:
-            st.markdown("**Dati Nuovo Cliente Destinatario**")
+            st.markdown("**Spettabile (Nuovo Destinatario)**")
             nc1, nc2 = st.columns(2)
-            cli_nome_new = nc1.text_input("Spettabile / Ragione Sociale*", key="prev_new_nome")
-            cli_ind_new = nc1.text_input("Via e Civico", key="prev_new_ind")
+            cli_nome_new = nc1.text_input("Spettabile / Nominativo*", key="prev_new_nome")
+            cli_ind_new = nc1.text_input("Via / Indirizzo (es. Via delle Mandragore 22 int. 3)", key="prev_new_ind")
+            cli_tel_new = nc1.text_input("Telefono / Cellulare (es. 333/6009081)", key="prev_new_tel")
             cli_cap_new = nc1.text_input("CAP (5 cifre)", key="prev_new_cap")
             cli_citta_new = nc1.text_input("Città", key="prev_new_citta")
 
@@ -2293,6 +2495,7 @@ elif st.session_state.pagina_attiva == "preventivi":
             cliente_dati = {
                 "nome": pulisci_testo(cli_nome_new),
                 "indirizzo": pulisci_testo(cli_ind_new),
+                "telefono": pulisci_testo(cli_tel_new),
                 "cap": pulisci_testo(cli_cap_new),
                 "citta": pulisci_testo(cli_citta_new),
                 "piva": re.sub(r"\s+", "", pulisci_testo(cli_piva_new)).upper(),
@@ -2303,11 +2506,14 @@ elif st.session_state.pagina_attiva == "preventivi":
             if not db["clienti"]:
                 st.caption("Nessun cliente in anagrafica: attiva il toggle **Nuovo cliente** qui sopra oppure carica lo storico dalla Home.")
             else:
-                cliente_prev_nome = st.selectbox("Cliente Destinatario", [c["nome"] for c in db["clienti"]], key="prev_cli")
+                cc_sel, cc_tel = st.columns([2, 1])
+                cliente_prev_nome = cc_sel.selectbox("Spettabile Cliente", [c["nome"] for c in db["clienti"]], key="prev_cli")
                 cliente_prev_obj = next(c for c in db["clienti"] if c["nome"] == cliente_prev_nome)
+                tel_cli_prev = cc_tel.text_input("Telefono / Cellulare in offerta", value=str(cliente_prev_obj.get("telefono", "")), key="prev_cli_tel")
                 cliente_dati = {
                     "nome": cliente_prev_obj.get("nome", ""),
                     "indirizzo": cliente_prev_obj.get("indirizzo", ""),
+                    "telefono": pulisci_testo(tel_cli_prev),
                     "cap": cliente_prev_obj.get("cap", ""),
                     "citta": cliente_prev_obj.get("citta", ""),
                     "piva": cliente_prev_obj.get("piva", ""),
@@ -2316,42 +2522,104 @@ elif st.session_state.pagina_attiva == "preventivi":
                 }
 
         if cliente_dati is not None:
-            cp1, cp2, cp3, cp4 = st.columns([3, 1, 1.5, 1])
-            desc_p = cp1.text_input("Descrizione voce preventivo")
-            qta_p = cp2.number_input("Q.tà", min_value=0.0, value=0.0, step=1.0, key="pqta")
-            prz_p = cp3.number_input("Importo (EUR)", min_value=0.0, value=0.0, step=10.0, key="pprz")
-            iva_p = cp4.selectbox("IVA %", [10, 22, 4, 0], index=0, key="piva")
+            intestazione_offerta = st.text_input("Testo introduttivo offerta", value=INTRO_OFFERTA_DEFAULT)
 
-            if st.button("➕ Aggiungi Voce al Preventivo"):
-                if desc_p:
+            with st.expander("🛠️ Intestazione Specializzazioni (centrale in alto)", expanded=False):
+                spec_offerta_val = st.text_area("Righe specializzazioni", value=SPEC_OFFERTA_DEFAULT, height=110)
+
+            st.markdown("**Voci di Offerta (listino in linea: prezzo unitario × quantità)**")
+            opzioni_listino_prev = ["Inserimento Libero"] + [
+                f"{m.get('codice', '')} - {m.get('descrizione', '')} (€ {float(m.get('prezzo_unitario', m.get('prezzo_vendita', 0.0)) or 0.0):.2f}/pz)"
+                for m in db["magazzino"]
+            ]
+            scelta_listino_prev = st.selectbox("💲 Seleziona voce dal Listino Prezzi (in linea)", opzioni_listino_prev, key="sel_listino_prev")
+
+            if scelta_listino_prev != "Inserimento Libero":
+                idx_lst = opzioni_listino_prev.index(scelta_listino_prev) - 1
+                art_lst = db["magazzino"][idx_lst]
+                desc_def_p = str(art_lst.get("descrizione", ""))
+                prz_def_p = float(art_lst.get("prezzo_unitario", art_lst.get("prezzo_vendita", 0.0)) or 0.0)
+                iva_def_p = int(art_lst.get("iva", 10) or 10)
+                cod_mag_p = art_lst.get("codice")
+            else:
+                desc_def_p = ""
+                prz_def_p = 0.0
+                iva_def_p = 10
+                cod_mag_p = None
+
+            cp1, cp2, cp3 = st.columns([3.5, 1.3, 1.7])
+            desc_p = cp1.text_area(
+                "Descrizione voce / fornitura e posa in opera",
+                value=desc_def_p,
+                height=85,
+                placeholder="Es. sportello in alluminio a due ante ciechi, mis. b 2.20 x h 1.50..."
+            )
+            qta_p = cp2.number_input("Quantità", min_value=0.0, value=1.0, step=1.0, key="pqta")
+            prz_p = cp2.number_input("Prezzo unitario (€)", min_value=0.0, value=prz_def_p, step=10.0, key="pprz")
+            iva_opz_p = [10, 22, 4, 0]
+            iva_p = cp2.selectbox("IVA %", iva_opz_p, index=iva_opz_p.index(iva_def_p) if iva_def_p in iva_opz_p else 0, key="piva")
+            img_voce_up = cp3.file_uploader("Foto voce (opzionale)", type=["png", "jpg", "jpeg"], key="p_img_up")
+
+            tot_riga_anteprima = round((qta_p if qta_p > 0 else 1.0) * prz_p, 2)
+            st.caption(f"Totale riga calcolato: **{fmt_eur_offerta(tot_riga_anteprima)}** ({qta_p:g} × € {prz_p:.2f})")
+
+            if st.button("➕ Aggiungi Voce all'Offerta"):
+                if pulisci_testo(desc_p):
+                    img_b64_voce = ""
+                    if img_voce_up is not None:
+                        img_b64_voce = base64.b64encode(img_voce_up.getvalue()).decode("utf-8")
                     st.session_state.righe_preventivo.append({
-                        "codice_mag": None,
-                        "descrizione": desc_p,
+                        "codice_mag": cod_mag_p,
+                        "descrizione": pulisci_testo(desc_p),
                         "qta": qta_p,
                         "prezzo": prz_p,
-                        "iva": iva_p
+                        "iva": iva_p,
+                        "immagine_b64": img_b64_voce
                     })
                     st.rerun()
+                else:
+                    st.warning("Inserisci la descrizione della voce di offerta.")
 
             if st.session_state.righe_preventivo:
-                df_rp = pd.DataFrame(st.session_state.righe_preventivo)
-                st.dataframe(df_rp[["qta", "descrizione", "prezzo", "iva"]], use_container_width=True, hide_index=True)
+                for r_idx, r_v in enumerate(st.session_state.righe_preventivo):
+                    with st.container(border=True):
+                        rc_img, rc_txt, rc_imp, rc_del = st.columns([1, 4, 1.7, 0.8], vertical_alignment="center")
+                        if r_v.get("immagine_b64"):
+                            rc_img.image(base64.b64decode(r_v["immagine_b64"]), width=80)
+                        else:
+                            rc_img.caption("Nessuna foto")
+                        q_r = float(r_v.get("qta", 0.0) or 0.0)
+                        p_r = float(r_v.get("prezzo", 0.0) or 0.0)
+                        rc_txt.write(f"{r_v.get('descrizione', '')}\n\n`Q.tà: {q_r:g}` | `Prezzo unit.: € {p_r:.2f}`")
+                        molt_v = q_r if q_r > 0 else 1.0
+                        tot_v = round(molt_v * p_r, 2)
+                        rc_imp.write(f"**{fmt_eur_offerta(tot_v)}**")
+                        if rc_del.button("✖", key=f"rem_rp_{r_idx}"):
+                            st.session_state.righe_preventivo.pop(r_idx)
+                            st.rerun()
 
-                imp_std_p = sum((r["qta"] if r["qta"] > 0 else 1.0) * r["prezzo"] for r in st.session_state.righe_preventivo)
+                imp_std_p = round(sum((r["qta"] if r["qta"] > 0 else 1.0) * r["prezzo"] for r in st.session_state.righe_preventivo), 2)
                 iva_std_p = round(sum(((r["qta"] if r["qta"] > 0 else 1.0) * r["prezzo"]) * (r["iva"] / 100.0) for r in st.session_state.righe_preventivo), 2)
                 tot_p = round(imp_std_p + iva_std_p, 2)
 
-                st.markdown(f"### Totale Preventivo: **€ {tot_p:.2f}**")
-                note_p = st.text_input("Note finali preventivo", value="")
+                st.markdown(f"### Totale Imponibile Offerta: **{fmt_eur_offerta(imp_std_p)}** (con IVA stimata: **€ {tot_p:.2f}**)")
+
+                nota_bene_p = st.text_input("Nota bene materiali / posa in opera", value=NOTA_BENE_DEFAULT)
+                cond_iva_p = st.text_input("Condizione IVA / trasporto / montaggio", value=COND_IVA_DEFAULT)
+                vc1, vc2 = st.columns(2)
+                validita_gg_p = vc1.number_input("Validità offerta (giorni)", min_value=1, max_value=365, value=10, step=1)
+                anticipo_perc_p = vc2.number_input("Anticipo all'accettazione (%)", min_value=0, max_value=100, value=40, step=5)
+                saluti_p = st.text_input("Saluti finali", value=SALUTI_OFFERTA_DEFAULT)
+                note_p = st.text_input("Note aggiuntive opzionali", value="")
 
                 if st.button("💾 Salva Preventivo", type="primary"):
                     if not pulisci_testo(num_prev):
-                        st.error("Inserisci il Numero Offerta / Preventivo.")
+                        st.error("Inserisci il Numero Offerta.")
                         st.stop()
 
                     if nuovo_cliente_prev:
                         if not cliente_dati["nome"]:
-                            st.error("Inserisci la denominazione del Nuovo Cliente.")
+                            st.error("Inserisci Spettabile / Nominativo del Nuovo Cliente.")
                             st.stop()
                         ok1, e1 = valida_cap(cliente_dati["cap"])
                         ok2, e2 = valida_cf_o_piva(cliente_dati["piva"], obbligatorio=False)
@@ -2372,6 +2640,7 @@ elif st.session_state.pagina_attiva == "preventivi":
                                     "id": len(db["clienti"]) + 1,
                                     "nome": cliente_dati["nome"],
                                     "indirizzo": cliente_dati["indirizzo"],
+                                    "telefono": cliente_dati["telefono"],
                                     "cap": cliente_dati["cap"],
                                     "citta": cliente_dati["citta"],
                                     "piva": cliente_dati["piva"],
@@ -2385,15 +2654,19 @@ elif st.session_state.pagina_attiva == "preventivi":
                         "data": data_prev.strftime("%d/%m/%Y"),
                         "scadenza": validita_prev.strftime("%d/%m/%Y"),
                         "rif_offerta": num_prev,
+                        "oggetto_offerta": oggetto_prev,
+                        "luogo_data_citta": pulisci_testo(citta_prev) or "Roma",
+                        "specializzazioni_testo": spec_offerta_val,
                         "cliente_nome": cliente_dati["nome"],
                         "cliente_indirizzo": cliente_dati["indirizzo"],
+                        "cliente_telefono": cliente_dati["telefono"],
                         "cliente_cap": cliente_dati["cap"],
                         "cliente_citta": cliente_dati["citta"],
                         "cliente_piva": cliente_dati["piva"],
                         "cliente_sdi": cliente_dati["sdi"],
                         "pagamento": cliente_dati["pagamento"],
-                        "intestazione_corpo": "Vi rimettiamo nostra migliore offerta per :",
-                        "righe": st.session_state.righe_preventivo.copy(),
+                        "intestazione_corpo": intestazione_offerta,
+                        "righe": [dict(r) for r in st.session_state.righe_preventivo],
                         "imp_4": 0.0,
                         "iva_4": 0.0,
                         "imp_std": imp_std_p,
@@ -2401,13 +2674,18 @@ elif st.session_state.pagina_attiva == "preventivi":
                         "iva_std": iva_std_p,
                         "rit_perc": 0.0,
                         "rit_imp": 0.0,
-                        "totale": tot_p,
+                        "totale": imp_std_p,
                         "stato": "In Attesa",
+                        "nota_bene": nota_bene_p,
+                        "condizione_iva": cond_iva_p,
+                        "validita_giorni": int(validita_gg_p),
+                        "anticipo_perc": int(anticipo_perc_p),
+                        "saluti_testo": saluti_p,
                         "note": note_p
                     })
                     st.session_state.storico_caricato = True
                     st.session_state.righe_preventivo = []
-                    st.success(f"Preventivo {num_prev} salvato!")
+                    st.success(f"Offerta {num_prev} salvata!")
                     st.rerun()
 
     with tab_p2:
@@ -2421,8 +2699,8 @@ elif st.session_state.pagina_attiva == "preventivi":
                 univ_prev = f"{idx}_{p.get('numero', '')}_{p.get('data', '')}"
                 with st.container(border=True):
                     c_info, c_act1, c_act2, c_act3, c_del = st.columns([2.7, 1.15, 1.15, 1.25, 0.9], vertical_alignment="center")
-                    c_info.write(f"**Offerta {p.get('numero', '')}** | Cliente: **{p.get('cliente_nome', '')}** | Data: {p.get('data', '')}")
-                    c_info.write(f"Totale: **€ {float(p.get('totale', 0.0)):.2f}** | Stato: `{p.get('stato', '')}`")
+                    c_info.write(f"**Offerta {p.get('numero', '')}** | Spett.: **{p.get('cliente_nome', '')}** | Data: {p.get('data', '')}")
+                    c_info.write(f"Importo: **{fmt_eur_offerta(p.get('totale', 0.0))}** | Stato: `{p.get('stato', '')}`")
 
                     pdf_prev = genera_pdf_documento("Preventivo", p, db["ditta"])
                     c_act1.download_button(
@@ -2468,6 +2746,7 @@ elif st.session_state.pagina_attiva == "preventivi":
                             dati_cli_agg = {
                                 "nome": nome_cli_p or (cli_match.get("nome", "") if cli_match else ""),
                                 "indirizzo": pulisci_testo(p.get("cliente_indirizzo", "")) or (cli_match.get("indirizzo", "") if cli_match else ""),
+                                "telefono": pulisci_testo(p.get("cliente_telefono", "")) or (cli_match.get("telefono", "") if cli_match else ""),
                                 "cap": pulisci_testo(p.get("cliente_cap", "")) or (cli_match.get("cap", "") if cli_match else ""),
                                 "citta": pulisci_testo(p.get("cliente_citta", "")) or (cli_match.get("citta", "") if cli_match else ""),
                                 "piva": piva_cli_p or (cli_match.get("piva", "") if cli_match else ""),
@@ -2515,14 +2794,19 @@ elif st.session_state.pagina_attiva == "preventivi":
                         st.markdown("---")
                         st.markdown(f"#### ✏️ Modifica Offerta {p.get('numero', '')}")
 
-                        em1, em2, em3 = st.columns(3)
+                        em1, em2, em3, em4 = st.columns(4)
                         e_num = em1.text_input("Numero Offerta", value=str(p.get("numero", "")), key=f"ed_p_num_{idx}")
-                        e_data = em2.text_input("Data Offerta (gg/mm/aaaa)", value=str(p.get("data", "")), key=f"ed_p_data_{idx}")
-                        e_scad = em3.text_input("Valido fino al (gg/mm/aaaa)", value=str(p.get("scadenza", "")), key=f"ed_p_scad_{idx}")
+                        e_citta_doc = em2.text_input("Città data offerta", value=str(p.get("luogo_data_citta", "Roma")), key=f"ed_p_lc_{idx}")
+                        e_data = em3.text_input("Data Offerta (gg/mm/aaaa)", value=str(p.get("data", "")), key=f"ed_p_data_{idx}")
+                        e_scad = em4.text_input("Valido fino al (gg/mm/aaaa)", value=str(p.get("scadenza", "")), key=f"ed_p_scad_{idx}")
+
+                        e_ogg = st.text_input("Oggetto offerta", value=str(p.get("oggetto_offerta", f"Oggetto: Offerta n. {p.get('numero', '')}")), key=f"ed_p_ogg_{idx}")
+                        e_intro = st.text_input("Testo introduttivo offerta", value=str(p.get("intestazione_corpo", INTRO_OFFERTA_DEFAULT)), key=f"ed_p_intro_{idx}")
 
                         ec1, ec2 = st.columns(2)
-                        e_cli = ec1.text_input("Cliente Destinatario*", value=str(p.get("cliente_nome", "")), key=f"ed_p_cli_{idx}")
-                        e_ind = ec1.text_input("Via e Civico", value=str(p.get("cliente_indirizzo", "")), key=f"ed_p_ind_{idx}")
+                        e_cli = ec1.text_input("Spettabile / Nominativo*", value=str(p.get("cliente_nome", "")), key=f"ed_p_cli_{idx}")
+                        e_ind = ec1.text_input("Via / Indirizzo", value=str(p.get("cliente_indirizzo", "")), key=f"ed_p_ind_{idx}")
+                        e_tel = ec1.text_input("Telefono / Cellulare", value=str(p.get("cliente_telefono", "")), key=f"ed_p_tel_{idx}")
                         e_cap = ec1.text_input("CAP (5 cifre)", value=str(p.get("cliente_cap", "")), key=f"ed_p_cap_{idx}")
                         e_citta = ec1.text_input("Città", value=str(p.get("cliente_citta", "")), key=f"ed_p_citta_{idx}")
 
@@ -2534,12 +2818,12 @@ elif st.session_state.pagina_attiva == "preventivi":
                         idx_stato = stati_opz.index(stato_curr) if stato_curr in stati_opz else 0
                         e_stato = ec2.selectbox("Stato Preventivo", stati_opz, index=idx_stato, key=f"ed_p_stato_{idx}")
 
-                        st.markdown("**Voci del Preventivo**")
+                        st.markdown("**Voci dell'Offerta**")
                         for r_i, r_item in enumerate(st.session_state.righe_edit_prev):
                             er1, er2, er3, er4, er5 = st.columns([3.2, 1.0, 1.4, 1.0, 0.7], vertical_alignment="bottom")
-                            desc_v = er1.text_input("Descrizione", value=str(r_item.get("descrizione", "")), key=f"ed_r_desc_{idx}_{r_i}")
+                            desc_v = er1.text_area("Descrizione", value=str(r_item.get("descrizione", "")), height=70, key=f"ed_r_desc_{idx}_{r_i}")
                             qta_v = er2.number_input("Q.tà", min_value=0.0, value=float(r_item.get("qta", 0.0) or 0.0), step=1.0, key=f"ed_r_qta_{idx}_{r_i}")
-                            prz_v = er3.number_input("Importo", min_value=0.0, value=float(r_item.get("prezzo", 0.0) or 0.0), step=10.0, key=f"ed_r_prz_{idx}_{r_i}")
+                            prz_v = er3.number_input("Prezzo unit. (€)", min_value=0.0, value=float(r_item.get("prezzo", 0.0) or 0.0), step=10.0, key=f"ed_r_prz_{idx}_{r_i}")
                             iva_opz = [10, 22, 4, 0]
                             iva_curr = int(r_item.get("iva", 10) or 10)
                             iva_v = er4.selectbox("IVA %", iva_opz, index=iva_opz.index(iva_curr) if iva_curr in iva_opz else 0, key=f"ed_r_iva_{idx}_{r_i}")
@@ -2547,28 +2831,53 @@ elif st.session_state.pagina_attiva == "preventivi":
                                 st.session_state.righe_edit_prev.pop(r_i)
                                 st.rerun()
 
+                            img_v_up = st.file_uploader("Sostituisci foto voce (opzionale)", type=["png", "jpg", "jpeg"], key=f"ed_r_img_{idx}_{r_i}")
+                            img_v_b64 = r_item.get("immagine_b64", "")
+                            if img_v_up is not None:
+                                img_v_b64 = base64.b64encode(img_v_up.getvalue()).decode("utf-8")
+
                             st.session_state.righe_edit_prev[r_i] = {
                                 "codice_mag": r_item.get("codice_mag"),
                                 "descrizione": desc_v,
                                 "qta": qta_v,
                                 "prezzo": prz_v,
-                                "iva": iva_v
+                                "iva": iva_v,
+                                "immagine_b64": img_v_b64
                             }
 
-                        with st.expander("➕ Aggiungi nuova voce a questo preventivo", expanded=False):
+                        with st.expander("➕ Aggiungi nuova voce a questa offerta (dal Listino o libera)", expanded=False):
+                            opz_lst_ed = ["Inserimento Libero"] + [
+                                f"{m.get('codice', '')} - {m.get('descrizione', '')} (€ {float(m.get('prezzo_unitario', m.get('prezzo_vendita', 0.0)) or 0.0):.2f}/pz)"
+                                for m in db["magazzino"]
+                            ]
+                            sel_lst_ed = st.selectbox("💲 Voce da Listino Prezzi", opz_lst_ed, key=f"add_ed_lst_{idx}")
+                            if sel_lst_ed != "Inserimento Libero":
+                                a_ed = db["magazzino"][opz_lst_ed.index(sel_lst_ed) - 1]
+                                d_def_ed = str(a_ed.get("descrizione", ""))
+                                p_def_ed = float(a_ed.get("prezzo_unitario", a_ed.get("prezzo_vendita", 0.0)) or 0.0)
+                                i_def_ed = int(a_ed.get("iva", 10) or 10)
+                            else:
+                                d_def_ed = ""
+                                p_def_ed = 0.0
+                                i_def_ed = 10
+
                             na1, na2, na3, na4 = st.columns([3, 1, 1.5, 1])
-                            nd_desc = na1.text_input("Nuova descrizione voce", key=f"add_ed_desc_{idx}")
+                            nd_desc = na1.text_area("Nuova descrizione voce", value=d_def_ed, height=70, key=f"add_ed_desc_{idx}")
                             nd_qta = na2.number_input("Q.tà", min_value=0.0, value=1.0, step=1.0, key=f"add_ed_qta_{idx}")
-                            nd_prz = na3.number_input("Importo", min_value=0.0, value=0.0, step=10.0, key=f"add_ed_prz_{idx}")
-                            nd_iva = na4.selectbox("IVA %", [10, 22, 4, 0], index=0, key=f"add_ed_iva_{idx}")
+                            nd_prz = na3.number_input("Prezzo unit. (€)", min_value=0.0, value=p_def_ed, step=10.0, key=f"add_ed_prz_{idx}")
+                            iva_opz_ed = [10, 22, 4, 0]
+                            nd_iva = na4.selectbox("IVA %", iva_opz_ed, index=iva_opz_ed.index(i_def_ed) if i_def_ed in iva_opz_ed else 0, key=f"add_ed_iva_{idx}")
+                            nd_img = st.file_uploader("Foto nuova voce (opzionale)", type=["png", "jpg", "jpeg"], key=f"add_ed_img_{idx}")
                             if st.button("➕ Inserisci Voce", key=f"btn_add_ed_voce_{idx}"):
                                 if pulisci_testo(nd_desc):
+                                    nd_img_b64 = base64.b64encode(nd_img.getvalue()).decode("utf-8") if nd_img is not None else ""
                                     st.session_state.righe_edit_prev.append({
                                         "codice_mag": None,
                                         "descrizione": pulisci_testo(nd_desc),
                                         "qta": nd_qta,
                                         "prezzo": nd_prz,
-                                        "iva": nd_iva
+                                        "iva": nd_iva,
+                                        "immagine_b64": nd_img_b64
                                     })
                                     st.rerun()
                                 else:
@@ -2593,14 +2902,20 @@ elif st.session_state.pagina_attiva == "preventivi":
                             else:
                                 imp_std_e += val_e
 
-                        tot_e = round(imp_4_e + imp_std_e + iva_4_e + iva_std_e, 2)
-                        e_note = st.text_input("Note finali preventivo", value=str(p.get("note", "")), key=f"ed_p_note_{idx}")
-                        st.markdown(f"**Nuovo Totale Preventivo: € {tot_e:.2f}** (Imponibile: € {imp_4_e + imp_std_e:.2f} | IVA: € {iva_4_e + iva_std_e:.2f})")
+                        tot_imp_e = round(imp_4_e + imp_std_e, 2)
+                        e_nota_bene = st.text_input("Nota bene", value=str(p.get("nota_bene", NOTA_BENE_DEFAULT)), key=f"ed_p_nb_{idx}")
+                        e_cond_iva = st.text_input("Condizione IVA / trasporto / montaggio", value=str(p.get("condizione_iva", COND_IVA_DEFAULT)), key=f"ed_p_civa_{idx}")
+                        ev1, ev2 = st.columns(2)
+                        e_val_gg = ev1.number_input("Validità (giorni)", min_value=1, max_value=365, value=int(p.get("validita_giorni", 10) or 10), step=1, key=f"ed_p_val_{idx}")
+                        e_ant_p = ev2.number_input("Anticipo (%)", min_value=0, max_value=100, value=int(p.get("anticipo_perc", 40) or 40), step=5, key=f"ed_p_ant_{idx}")
+                        e_saluti = st.text_input("Saluti finali", value=str(p.get("saluti_testo", SALUTI_OFFERTA_DEFAULT)), key=f"ed_p_sal_{idx}")
+                        e_note = st.text_input("Note aggiuntive", value=str(p.get("note", "")), key=f"ed_p_note_{idx}")
+                        st.markdown(f"**Nuovo Importo Offerta: {fmt_eur_offerta(tot_imp_e)}**")
 
                         bs1, bs2 = st.columns([1.4, 1])
                         if bs1.button("💾 Salva Modifiche Preventivo", type="primary", key=f"save_ed_prev_{idx}"):
                             if not pulisci_testo(e_num) or not pulisci_testo(e_cli):
-                                st.error("Numero offerta e cliente destinatario sono obbligatori.")
+                                st.error("Numero offerta e destinatario sono obbligatori.")
                                 st.stop()
 
                             ok1, e1 = valida_cap(e_cap)
@@ -2614,11 +2929,15 @@ elif st.session_state.pagina_attiva == "preventivi":
 
                             db["preventivi"][idx].update({
                                 "numero": pulisci_testo(e_num),
+                                "luogo_data_citta": pulisci_testo(e_citta_doc) or "Roma",
                                 "data": pulisci_testo(e_data),
                                 "scadenza": pulisci_testo(e_scad),
                                 "rif_offerta": pulisci_testo(e_num),
+                                "oggetto_offerta": pulisci_testo(e_ogg),
+                                "intestazione_corpo": pulisci_testo(e_intro),
                                 "cliente_nome": pulisci_testo(e_cli),
                                 "cliente_indirizzo": pulisci_testo(e_ind),
+                                "cliente_telefono": pulisci_testo(e_tel),
                                 "cliente_cap": pulisci_testo(e_cap),
                                 "cliente_citta": pulisci_testo(e_citta),
                                 "cliente_piva": re.sub(r"\s+", "", pulisci_testo(e_piva)).upper(),
@@ -2630,8 +2949,13 @@ elif st.session_state.pagina_attiva == "preventivi":
                                 "imp_std": round(imp_std_e, 2),
                                 "aliq_std": aliq_std_e,
                                 "iva_std": round(iva_std_e, 2),
-                                "totale": tot_e,
+                                "totale": tot_imp_e,
                                 "stato": e_stato,
+                                "nota_bene": e_nota_bene,
+                                "condizione_iva": e_cond_iva,
+                                "validita_giorni": int(e_val_gg),
+                                "anticipo_perc": int(e_ant_p),
+                                "saluti_testo": e_saluti,
                                 "note": e_note
                             })
                             st.session_state.prev_in_modifica = None
