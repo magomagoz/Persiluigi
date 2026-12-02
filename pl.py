@@ -2722,65 +2722,6 @@ elif st.session_state.pagina_attiva == "preventivi":
                             ]
                         st.rerun()
 
-                    if p.get("stato") != "Fatturato":
-                        if c_act3.button("🔄 Converti in fattura", key=f"conv_{idx}"):
-                            ok1, e1 = valida_cap(p.get("cliente_cap", ""))
-                            ok2, e2 = valida_cf_o_piva(p.get("cliente_piva", ""), obbligatorio=False)
-                            ok3, e3 = valida_sdi(p.get("cliente_sdi", ""))
-                            errori_conv = [m for ok, m in [(ok1, e1), (ok2, e2), (ok3, e3)] if not ok]
-                            if errori_conv:
-                                for err in errori_conv:
-                                    st.error(err)
-                                st.stop()
-
-                            nome_cli_p = pulisci_testo(p.get("cliente_nome", ""))
-                            piva_cli_p = re.sub(r"\s+", "", pulisci_testo(p.get("cliente_piva", ""))).upper()
-                            cli_match = None
-                            for c_item in db["clienti"]:
-                                same_piva = bool(piva_cli_p and re.sub(r"\s+", "", pulisci_testo(c_item.get("piva", ""))).upper() == piva_cli_p)
-                                same_nome = bool(nome_cli_p and pulisci_testo(c_item.get("nome", "")).lower() == nome_cli_p.lower())
-                                if same_piva or same_nome:
-                                    cli_match = c_item
-                                    break
-
-                            dati_cli_agg = {
-                                "nome": nome_cli_p or (cli_match.get("nome", "") if cli_match else ""),
-                                "indirizzo": pulisci_testo(p.get("cliente_indirizzo", "")) or (cli_match.get("indirizzo", "") if cli_match else ""),
-                                "telefono": pulisci_testo(p.get("cliente_telefono", "")) or (cli_match.get("telefono", "") if cli_match else ""),
-                                "cap": pulisci_testo(p.get("cliente_cap", "")) or (cli_match.get("cap", "") if cli_match else ""),
-                                "citta": pulisci_testo(p.get("cliente_citta", "")) or (cli_match.get("citta", "") if cli_match else ""),
-                                "piva": piva_cli_p or (cli_match.get("piva", "") if cli_match else ""),
-                                "sdi": pulisci_testo(p.get("cliente_sdi", "")).upper() or (cli_match.get("sdi", "0000000") if cli_match else "0000000"),
-                                "pagamento": pulisci_testo(p.get("pagamento", "")) or (cli_match.get("pagamento", "rimessa diretta") if cli_match else "rimessa diretta"),
-                            }
-
-                            if cli_match is not None:
-                                cli_match.update(dati_cli_agg)
-                            elif dati_cli_agg["nome"]:
-                                db["clienti"].append({
-                                    "id": len(db["clienti"]) + 1,
-                                    **dati_cli_agg,
-                                    "ritenuta_4": True
-                                })
-
-                            nuovo_num_fatt = f"{len(db['fatture_attive'])+1}/{str(datetime.now().year)[-2:]}"
-                            nuova_fatt_da_prev = p.copy()
-                            nuova_fatt_da_prev["numero"] = nuovo_num_fatt
-                            nuova_fatt_da_prev["rif_offerta"] = p.get("numero", "")
-                            nuova_fatt_da_prev["data"] = date.today().strftime("%d/%m/%Y")
-                            nuova_fatt_da_prev["scadenza"] = (date.today() + timedelta(days=30)).strftime("%d/%m/%Y")
-                            nuova_fatt_da_prev["intestazione_corpo"] = "Vi rimettiamo regolare fattura per :"
-                            nuova_fatt_da_prev["note"] = "saldo"
-                            nuova_fatt_da_prev["stato"] = "Da Incassare"
-                            db["fatture_attive"].append(nuova_fatt_da_prev)
-                            db["preventivi"][idx]["stato"] = "Fatturato"
-                            st.session_state.storico_caricato = True
-                            num_prev_conv = p.get("numero", "")
-                            st.session_state.msg_conversione_prev = (
-                                f"ℹ️ Il preventivo numero {num_prev_conv} è stato convertito nella fattura numero {nuovo_num_fatt}."
-                            )
-                            st.rerun()
-
                     with c_del:
                         pulsante_elimina_sicuro(
                             stato_key=f"prev_{univ_prev}",
