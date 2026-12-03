@@ -308,7 +308,7 @@ DEFAULT_DITTA = {
     "cap_citta": "00169 - Roma",
     "piva": "10416520582",
     "cf": "PRSLGU72C11H501T",
-    "regime": "Regime Ordinario / Semplificato (con IVA)",
+    "regime": "Regime Ordinario",
     "iban": "IT83Q0760103200001053005003",
     "pec": "",
     "telefono": "tel 06/263011 cell 3924532719 - 388/9339564",
